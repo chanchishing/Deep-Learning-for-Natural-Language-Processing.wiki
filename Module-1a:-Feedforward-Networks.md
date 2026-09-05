@@ -248,3 +248,340 @@ The linear limitation of the single-layer perceptron was a historic roadblock th
 
 #### 2.3.2 Debugging Insight
 In modern NLP and deep learning development, understanding the XOR problem is not just of historical interest; it is a critical **debugging insight**. When designing and implementing custom neural network layers or sequence models, you may accidentally write sub-optimal architectures—such as stripping away activation functions or using a single linear projection without hidden dimensions. In doing so, you collapse your deep model back into a simple linear classifier, rendering it incapable of learning basic XOR-like logical sub-tasks embedded in human language (e.g., handling double negatives, contrasting concessive clauses, or combining conflicting sentiment cues). Recognizing this limitation ensures you design architectures with sufficient depth and non-linearity.
+
+## 3. Feedforward Networks and Non-linear Activation Functions
+
+### 3.1 Feedforward Neural Networks Architecture
+
+#### 3.1.1 Multi-Layer Perceptrons (MLPs)
+To overcome the structural limitations of single-layer perceptrons, multiple artificial neurons are organized and stacked into sequential layers to form a **feedforward neural network**, also commonly referred to as a **Multi-Layer Perceptron (MLP)**. In this architecture, information flows strictly in one direction—forward—from the input layer, through one or more intermediate layers (known as hidden layers), to the final output layer. There are no feedback loops or cycles in a feedforward network.
+
+#### 3.1.2 Layer Counting Conventions
+When describing the size or depth of a feedforward neural network, there is a common ambiguity in structural nomenclature across literature and practitioners:
+* **Convention A (Counting Hidden Layers Only)**: Some practitioners define the network's depth solely by counting the number of hidden layers. Under this convention, a network with one hidden layer and one output layer is referred to as a **one-layer network**.
+* **Convention B (Including the Output Layer)**: Other practitioners count both the hidden layers and the final output layer. Under this convention, the same network is referred to as a **two-layer network**. 
+
+To avoid confusion, it is best to explicitly specify the number of hidden layers and output layers rather than relying on a single depth integer. Note that the **input layer** is never counted toward the network's layer depth, as it merely represents the raw input features and contains no trainable parameters or computations.
+
+#### 3.1.3 Overcoming XOR
+A single-layer perceptron can only define linear decision boundaries (straight lines in 2D space, planes in 3D, and hyperplanes in higher dimensions). As demonstrated in Section 2, this makes a single neuron incapable of solving non-linearly separable problems like the XOR function. 
+
+Multi-Layer Perceptrons overcome this limitation by introducing intermediate layers of computation. Stacking layers allows the network to perform successive mathematical transformations on the input space. By applying non-linear activation functions to the outputs of these hidden layers, the network is capable of warping and bending the input space into a new coordinate system where the classes become linearly separable. This allows MLPs to represent highly complex, non-linear decision boundaries, including the XOR function.
+
+### 3.2 Non-linear Activation Functions
+
+To enable a multi-layer network to learn non-linear relationships, we must apply a **non-linear activation function** (often denoted as $f$ or $a$) to the pre-activation outputs of each hidden layer. Without these non-linearities, a multi-layer network collapses mathematically into a single-layer linear model. 
+
+* **The Mathematical Intuition of Non-Linear Collapsing**: If we stack multiple linear layers without non-linear activations, the output of the first layer is $\overrightarrow{h_1} = W_1 \overrightarrow{x} + \overrightarrow{b_1}$, and the output of the second layer is $\overrightarrow{y} = W_2 \overrightarrow{h_1} + \overrightarrow{b_2}$. Substituting the first equation into the second yields:
+  
+$$\begin{alignat*}{4}
+  &&\overrightarrow{y} &= W_2 \left( W_1 \overrightarrow{x} + \overrightarrow{b_1} \right) + \overrightarrow{b_2} && \text{Substitute } \overrightarrow{h_1} \text{ into the output equation} \\
+  && &= \left( W_2 W_1 \right) \overrightarrow{x} + \left( W_2 \overrightarrow{b_1} + \overrightarrow{b_2} \right) && \text{Distribute weight matrix } W_2 \\
+  && &= W_{\text{collapsed}} \overrightarrow{x} + \overrightarrow{b}_{\text{collapsed}} && \text{Define new collapsed parameters } W_{\text{collapsed}} = W_2 W_1 \text{ and } \overrightarrow{b}_{\text{collapsed}} = W_2 \overrightarrow{b_1} + \overrightarrow{b_2}
+\end{alignat*}$$
+  
+  Since the product of two matrices is simply another matrix ($W_{\text{collapsed}}$), this multi-layer network is mathematically equivalent to a single linear layer. Non-linear activation functions prevent this collapsing, allowing each layer to build increasingly abstract and complex representations of the data.
+
+#### 3.2.1 The Sigmoid Function
+
+##### 3.2.1.1 Mathematical Formula
+The **Sigmoid function** (specifically, the logistic sigmoid) maps any real-valued input $z$ to a smooth, S-shaped curve restricted to the range $(0, 1)$:
+
+$$\text{sigmoid}(z) = \dfrac{1}{1 + e^{-z}}$$
+
+* **Geometric Intuition**: As $z$ becomes highly positive ($z \to \infty$), the term $e^{-z}$ approaches $0$, causing the denominator to approach $1$, which squashes the output toward $1$. Conversely, as $z$ becomes highly negative ($z \to -\infty$), $e^{-z}$ grows exponentially large, driving the fraction toward $0$. When $z = 0$, the output is exactly $\dfrac{1}{1+1} = 0.5$. Because its output is bounded between $0$ and $1$, the sigmoid function is highly intuitive for representing probabilities.
+
+##### 3.2.1.2 Placement
+Due to its probability-friendly mapping, the sigmoid function is widely used in the **output layer** for **binary classification tasks**, where the network needs to output a single probability $P(Y=1 | \overrightarrow{x})$. However, the sigmoid function is rarely used in hidden layers. This is because of the **vanishing gradient problem**: when the pre-activation $z$ is very large or very small, the curve becomes extremely flat (saturates), making its derivative (gradient) approach zero. During backpropagation, this near-zero gradient halts weight updates and severely slows down or stops training.
+
+#### 3.2.2 The Hyperbolic Tangent ($\tanh$) Function
+
+##### 3.2.2.1 Mathematical Formula
+The **Hyperbolic Tangent ($\tanh$) function** is a mathematically shifted and scaled version of the sigmoid function that maps real numbers to the range $(-1, 1)$:
+
+$$\tanh(z) = \dfrac{e^z - e^{-z}}{e^z + e^{-z}}$$
+
+* **Geometric Intuition**: Unlike the sigmoid function, which is centered at $0.5$, the $\tanh$ function is **zero-centered** (meaning $\tanh(0) = 0$). For negative inputs, it maps to negative values; for positive inputs, it maps to positive values. This zero-centered property is beneficial for optimization because it keeps the active outputs of the neurons centered around zero on average, which helps stabilize and speed up gradient updates.
+
+##### 3.2.2.2 Placement
+In practice, the $\tanh$ function generally yields **superior training performance** compared to the sigmoid function when used as an activation function in **hidden layers**. However, the $\tanh$ function **cannot be used in output layers** where the target represents a probability. Because probabilities must strictly reside in the range $[0, 1]$, the negative outputs of $\tanh$ (spanning down to $-1$) would violate the fundamental mathematical axioms of probability.
+
+#### 3.2.3 The Rectified Linear Unit (ReLU) Function
+
+##### 3.2.3.1 Mathematical Formula
+The **Rectified Linear Unit (ReLU)** is a piecewise linear activation function that outputs the input directly if it is positive; otherwise, it outputs zero:
+
+$$\text{ReLU}(z) = \max(0, z)$$
+
+* **Geometric Intuition**: Geometrically, the ReLU function acts as an ON/OFF threshold gate. If the pre-activation $z$ is positive, ReLU behaves as the identity function ($f(z) = z$), letting the signal pass through completely unchanged with a constant slope of $1$. If $z$ is negative or zero, the signal is completely blocked and mapped to a flat $0$ with a slope of $0$. 
+
+##### 3.2.3.2 Optimization Advantages
+ReLU has become the standard default activation function for **hidden layers** in modern deep learning due to several profound advantages:
+* **Fast Derivative Computation**: Unlike sigmoid and $\tanh$ which require expensive exponential calculations ($e^z$), the derivative of ReLU is trivial to compute: it is $1$ for positive values and $0$ for negative values. This drastically reduces the computational cost of backpropagation.
+* **Alleviation of Vanishing Gradients**: Because the slope of ReLU is a constant $1$ for all positive inputs, it does not saturate in the positive direction. This keeps gradients flowing back through deep networks during training, preventing the vanishing gradient training slow-downs that plague sigmoid and $\tanh$.
+* **Output Limitations**: Similar to $\tanh$, ReLU **cannot be used in output layers** designed to predict probabilities. Because the output of ReLU is unbounded in the positive direction ($z \to \infty$ yields $\max(0, z) \to \infty$), its values can easily exceed $1$, making them invalid as probability metrics.
+
+### 3.3 Multi-Class Classification and Probability Distributions
+
+#### 3.3.1 Sigmoids vs. Softmax
+When building neural networks for classification, the design of the output layer depends on the relationship between classes:
+* **Multi-Label Classification (Multiple Sigmoids)**: If multiple target classes can be active simultaneously (e.g., detecting both a dog and a cat in the same image, or tagging a document with multiple topics), we treat each class as an independent binary classification task. In this case, we place a **separate sigmoid function on each output neuron**. Each neuron output independently represents the probability of that specific class being present, with no constraint that the sum of these probabilities must equal $1$.
+* **Single-Label Multi-Class Classification (Softmax)**: If the target classes are mutually exclusive (e.g., classifying a hand-written digit as exactly one number from $0$ to $9$, or predicting the single next word in a sentence), the output must represent a single, valid joint probability distribution over all classes. In this setup, we must use the **Softmax function**.
+
+#### 3.3.2 The Softmax Function
+
+##### 3.3.2.1 Mathematical Formula
+The **Softmax function** takes a multi-dimensional vector of raw, unnormalized network outputs $\overrightarrow{z}$ (often called **logits**) and transforms it into a vector of probability values $\overrightarrow{p}$. For a network with $C$ mutually exclusive classes, the probability of the $c$-th class is defined as:
+
+$$P(Y = c \mid \overrightarrow{z}) = \dfrac{e^{z_c}}{\sum\limits_{j=1}^{C} e^{z_j}}$$
+
+##### 3.3.2.2 Key Properties
+* **Probability Normalization Constraint**: By dividing each exponentiated logit by the sum of all exponentiated logits, the individual output probabilities are mathematically guaranteed to lie strictly in the range $(0, 1)$ and **sum to exactly 1**:
+  
+  $$\sum\limits_{c=1}^{C} P(Y = c \mid \overrightarrow{z}) = 1$$
+  
+* **Exponential Scale Preservation (Contrast Amplification)**: The use of the exponential function ($e^{z_c}$) ensures that larger logits are mapped to exponentially larger probabilities, amplifying the contrast between the model's top predictions and minor predictions. It also handles negative logits gracefully, as $e^{z_c}$ is strictly positive for any real number $z_c$.
+
+##### 3.3.2.3 Worked Numerical Example
+Let us trace the calculation of the Softmax function for a 3-class classification problem.
+
+**Given Logit Vector (Raw Network Outputs)**:
+
+$$\overrightarrow{z} = \begin{bmatrix} -0.2 \\
+                                        0.1 \\
+                                        1.2 
+\end{bmatrix}$$
+
+To find the probability distribution, we compute the exponentiated logits for each class and their collective sum:
+
+$$\begin{alignat*}{4}
+&&\text{Denominator } D &= \sum\limits_{j=1}^{3} e^{z_j} && \text{Define the normalization denominator} \\
+&& &= e^{z_1} + e^{z_2} + e^{z_3} && \text{Expand summation over 3 classes} \\
+&& &= e^{-0.2} + e^{0.1} + e^{1.2} && \text{Substitute given logit values} \\
+&& &\approx 0.8187 + 1.1052 + 3.3201 && \text{Evaluate exponential terms to 4 decimal places} \\
+&& &\approx 5.2440 && \text{Sum the evaluated terms to find the denominator}
+\end{alignat*}$$
+
+Now, we calculate the normalized probability for each class:
+
+$$\begin{alignat*}{4}
+&&P(Y = 1 \mid \overrightarrow{z}) &= \dfrac{e^{z_1}}{D} && \text{Formula for Class 1 probability} \\
+&& &= \dfrac{e^{-0.2}}{5.2440} \approx \dfrac{0.8187}{5.2440} \approx 0.1561 && \text{Calculate probability for Class 1} \\
+\\
+&&P(Y = 2 \mid \overrightarrow{z}) &= \dfrac{e^{z_2}}{D} && \text{Formula for Class 2 probability} \\
+&& &= \dfrac{e^{0.1}}{5.2440} \approx \dfrac{1.1052}{5.2440} \approx 0.2107 && \text{Calculate probability for Class 2} \\
+\\
+&&P(Y = 3 \mid \overrightarrow{z}) &= \dfrac{e^{z_3}}{D} && \text{Formula for Class 3 probability} \\
+&& &= \dfrac{e^{1.2}}{5.2440} \approx \dfrac{3.3201}{5.2440} \approx 0.6331 && \text{Calculate probability for Class 3}
+\end{alignat*}$$
+
+**Verification of Probability Constraints**:
+* Every individual probability is strictly within the range $(0, 1)$.
+* The sum of the probabilities is:
+  
+  $$0.1561 + 0.2107 + 0.6331 = 1.0000$$
+
+Thus, the raw network output 
+
+$$\overrightarrow{z} = \begin{bmatrix} -0.2 \\
+                                        0.1 \\
+                                        1.2 
+                        \end{bmatrix}$$
+
+is successfully standardized into a valid probability distribution: 
+
+$$\overrightarrow{p} \approx \begin{bmatrix} 0.1561 \\
+                                             0.2107 \\
+                                             0.6331 
+                             \end{bmatrix}$$
+
+The network predicts **Class 3** as the most likely outcome, with a probability of $63.31\\%$.
+
+### 3.4 Layer Forward Pass Calculations
+
+#### 3.4.1 Architectural Example
+Let us analyze a concrete, simple feedforward neural network structure designed for a binary classification problem:
+* **Input Layer**: 5-dimensional input vector $\overrightarrow{x}$.
+* **Hidden Layer**: 1-dimensional hidden layer. The scalar pre-activation value $h_{\text{pre}}$ is computed as:
+  
+  $$h_{\text{pre}} = b_1 + \sum\limits_{i=1}^{5} w_i x_i$$
+  
+  The activation value $h$ is obtained by passing $h_{\text{pre}}$ through the **ReLU function**:
+  
+  $$h = \text{ReLU}(h_{\text{pre}}) = \max(0, h_{\text{pre}})$$
+  
+* **Output Layer**: 1-dimensional output layer. The scalar pre-activation output $y_{\text{pre}}$ is computed as:
+  
+  $$y_{\text{pre}} = w_{\text{out}} h + b_2$$
+  
+  The final predicted class probability $y$ is obtained by passing $y_{\text{pre}}$ through the **Sigmoid function**:
+  
+  $$y = \text{sigmoid}(y_{\text{pre}}) = \dfrac{1}{1 + e^{-y_{\text{pre}}}}$$
+
+#### 3.4.2 Step-by-Step Forward Pass Hand Calculation
+To make calculations highly digestible, we walk through a concrete numerical forward pass on a network with a **3-dimensional input layer**, a **1-dimensional hidden layer** (with ReLU activation), and a **1-dimensional output layer** (with Sigmoid activation).
+
+**Given Network Parameters**:
+* Hidden Layer Weights: 
+
+$$\overrightarrow{w}_1 = \begin{bmatrix} 
+                         0.2 \\
+                         0.4 \\
+                         0.8 \end{bmatrix}$$
+
+* Hidden Layer Bias: $b_1 = 0.2$
+* Output Layer Weight: $w_2 = 1.3$ (scalar weight connecting the single hidden neuron to the single output neuron)
+* Output Layer Bias: $b_2 = 0.2$
+
+**Given Input Vector**:
+
+$$\overrightarrow{x} = \begin{bmatrix} 
+                       0.1 \\
+                       0.5 \\
+                      -0.1 \end{bmatrix}$$
+
+##### Step 1: Hidden Layer Calculations
+We calculate the pre-activation $h_{\text{pre}}$ using the standard multi-line alignment format:
+
+$$\begin{alignat*}{4}
+&& h_{\text{pre}} &= b_1 + \sum\limits_{i=1}^{3} w_{1,i} x_i && \text{Definition of hidden pre-activation} \\
+&& &= 0.2 + \left( w_{1,1} x_1 + w_{1,2} x_2 + w_{1,3} x_3 \right) && \text{Expand summation over 3 input dimensions} \\
+&& &= 0.2 + \left( 0.2 \cdot 0.1 + 0.4 \cdot 0.5 + 0.8 \cdot (-0.1) \right) && \text{Substitute given parameter and input values} \\
+&& &= 0.2 + \left( 0.02 + 0.20 - 0.08 \right) && \text{Compute scalar products for each dimension} \\
+&& &= 0.2 + 0.14 && \text{Sum the computed product terms} \\
+&& &= 0.34 && \text{Add bias term to obtain the hidden pre-activation value}
+\end{alignat*}$$
+
+Now, we apply the ReLU non-linear activation function to get the hidden activation value $h$:
+
+$$\begin{alignat*}{4}
+&& h &= \text{ReLU}(h_{\text{pre}}) && \text{Apply non-linear ReLU activation} \\
+&& &= \max(0, 0.34) && \text{Substitute computed pre-activation value} \\
+&& &= 0.34 && \because 0.34 > 0 \text{ (ReLU acts as identity for positive values)}
+\end{alignat*}$$
+
+##### Step 2: Output Layer Calculations
+Next, we calculate the output layer's pre-activation value $y_{\text{pre}}$ using the activation of the hidden layer ($h = 0.34$):
+
+$$\begin{alignat*}{4}
+&& y_{\text{pre}} &= w_2 h + b_2 && \text{Definition of output pre-activation} \\
+&& &= 1.3 \cdot 0.34 + 0.2 && \text{Substitute weights, biases, and activation value} \\
+&& &= 0.442 + 0.2 && \text{Compute weight-activation product} \\
+&& &= 0.642 && \text{Add bias term to obtain output pre-activation}
+\end{alignat*}$$
+
+Finally, we apply the Sigmoid activation function to get the final predicted class probability $y$:
+
+$$\begin{alignat*}{4}
+&& y &= \text{sigmoid}(y_{\text{pre}}) && \text{Apply output Sigmoid activation} \\
+&& &= \dfrac{1}{1 + e^{-0.642}} && \text{Substitute output pre-activation value} \\
+&& &\approx \dfrac{1}{1 + 0.52624} && \text{Evaluate exponential term } e^{-0.642} \\
+&& &\approx \dfrac{1}{1.52624} && \text{Sum terms in the denominator} \\
+&& &\approx 0.6552 && \text{Perform final division to obtain predicted probability}
+\end{alignat*}$$
+
+##### Step 3: Class Prediction Gating
+Assuming standard threshold gating for binary classification, we predict the output class label:
+
+$$\begin{alignat*}{4}
+&& \text{Prediction} &= \begin{cases} 1 & \text{if } y > 0.5 \\
+                                      \\
+                                      0 & \text{if } y \le 0.5 
+                        \end{cases} && \text{Apply standard binary classification threshold} \\
+&& &= 1 && \because y \approx 0.6552 > 0.5
+\end{alignat*}$$
+
+Because the predicted probability $y \approx 0.6552$ is strictly greater than the threshold of $0.5$, this network predicts **Class 1** for the given input vector.
+
+### 3.5 PyTorch Programming Paradigm for Feedforward Layers
+
+To transition from hand calculations and manual numpy operations to modern deep learning implementations, we introduce the **PyTorch programming paradigm**. In PyTorch, neural networks are constructed as computational graphs where layers, activations, and losses are modular objects.
+
+#### 3.5.1 Layer and Activation Definitions
+* **Linear Layers (`nn.Linear`)**: In PyTorch, a fully connected weight matrix and bias vector are encapsulated in the `torch.nn.Linear` module. When you define `nn.Linear(in_features=3, out_features=2)`, PyTorch automatically instantiates a weight matrix of shape $(2, 3)$ and a bias vector of shape $(2, 1)$ with randomized values ready for training. It automatically handles the matrix multiplication $W \overrightarrow{x} + \overrightarrow{b}$ during a forward pass.
+* **Activation Layers**: Activations can be represented in two ways:
+  * **As Modules (`nn.ReLU()`, `nn.Sigmoid()`, `nn.Tanh()`)**: Instantiate them as layers within the network class structure.
+  * **As Functional Calls (`torch.relu()`, `torch.sigmoid()`, `torch.tanh()`)**: Apply them directly as stateless functions during the forward pass.
+
+#### 3.5.2 Complete Model Definition
+To define a network in PyTorch, you write a Python class that inherits from `nn.Module` and implement two essential methods:
+1. `__init__(self)`: Instantiates the structural layers and components of your network.
+2. `forward(self, x)`: Defines the computational flow (the forward pass) that maps inputs to outputs.
+
+Here is the PyTorch implementation of the 3D-input, 1D-hidden, 1D-output network we calculated by hand in Section 3.4.2:
+
+```python
+import torch
+import torch.nn as nn
+
+class SimpleMLP(nn.Module):
+    def __init__(self):
+        super(SimpleMLP, self).__init__()
+        # Hidden layer: maps 3 input dimensions to 1 hidden unit
+        self.hidden_layer = nn.Linear(in_features=3, out_features=1)
+        # Output layer: maps 1 hidden unit to 1 output dimension
+        self.output_layer = nn.Linear(in_features=1, out_features=1)
+        
+        # Activations
+        self.relu = nn.ReLU()
+        self.sigmoid = nn.Sigmoid()
+
+    def forward(self, x):
+        # 1. Forward pass through hidden layer
+        h_pre = self.hidden_layer(x)
+        h = self.relu(h_pre)
+        
+        # 2. Forward pass through output layer
+        y_pre = self.output_layer(h)
+        y = self.sigmoid(y_pre)
+        
+        return y
+
+# Instantiate the model
+model = SimpleMLP()
+
+# Set model parameters to match the hand-calculated parameters in Section 3.4.2
+with torch.no_grad():
+    model.hidden_layer.weight.copy_(torch.tensor([[0.2, 0.4, 0.8]]))
+    model.hidden_layer.bias.copy_(torch.tensor([0.2]))
+    model.output_layer.weight.copy_(torch.tensor([[1.3]]))
+    model.output_layer.bias.copy_(torch.tensor([0.2]))
+
+# Define the input vector as a PyTorch tensor (shape: representing batch_size=1, features=3)
+input_tensor = torch.tensor([[0.1, 0.5, -0.1]])
+
+# Run the forward pass
+output_tensor = model(input_tensor)
+print(f"PyTorch Calculated Output Probability: {output_tensor.item():.4f}")
+# Expected stdout: PyTorch Calculated Output Probability: 0.6552
+```
+
+#### 3.5.3 Training and Evaluation Pipeline
+Once a model's forward pass is defined, PyTorch coordinates training through three central constructs:
+1. **Loss Function (Criterion)**: Quantifies the discrepancy between model predictions and target labels.
+   * For binary classification, we use **Binary Cross Entropy Loss** (`nn.BCELoss` or `nn.BCEWithLogitsLoss`).
+   * For multi-class classification, we use **Cross Entropy Loss** (`nn.CrossEntropyLoss`).
+2. **Optimizer**: Algorithms (like SGD or Adam) that adjust network weights based on computed gradients to minimize the loss.
+3. **The Backward Pass (Autograd)**: When `loss.backward()` is called, PyTorch automatically computes the gradients of the loss with respect to all trainable parameters using the mathematical chain rule (backpropagation).
+
+A standard epoch of a training loop follows this strict sequential code paradigm:
+
+```python
+# 1. Define Loss Function and Optimizer
+criterion = nn.BCELoss()
+optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+
+# Mock training data (input tensor and expected binary target)
+inputs = torch.tensor([[0.1, 0.5, -0.1]])
+targets = torch.tensor([[1.0]])  # Expected target is Class 1
+
+# Standard Training Loop Step
+model.train()               # Set the model to training mode
+
+optimizer.zero_grad()       # Clear any gradients from the previous step
+outputs = model(inputs)     # Run forward pass to get predictions
+loss = criterion(outputs, targets) # Compute loss metric
+
+loss.backward()             # Run backward pass to compute gradients of parameters
+optimizer.step()            # Update model parameters using the computed gradients
+```
