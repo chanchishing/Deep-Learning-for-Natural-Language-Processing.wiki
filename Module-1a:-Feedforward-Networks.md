@@ -87,9 +87,17 @@ The perceptron predicts class $1$ if the input vector lies on one side of the hy
 Let us trace the computational flow of a 5-dimensional perceptron.
 
 **Given Model Parameters**:
+
 * Weight Vector: 
 
-$\overrightarrow{w} = \begin{bmatrix} 0.1 \\ 0.5 \\ 1.4 \\ 0.3 \\ -0.2 \end{bmatrix}$ (where $w_1 = 0.1$, $w_2 = 0.5$, $w_3 = 1.4$, $w_4 = 0.3$, $w_5 = -0.2$)
+$$\overrightarrow{w} = \begin{bmatrix} 
+                      0.1 \\
+                      0.5 \\
+                      1.4 \\
+                      0.3 \\
+                     -0.2 
+                      \end{bmatrix}
+$$ 
 
 * Scalar Bias: $b = 1.0$
 
@@ -97,14 +105,13 @@ $\overrightarrow{w} = \begin{bmatrix} 0.1 \\ 0.5 \\ 1.4 \\ 0.3 \\ -0.2 \end{bmat
 
 * 
 
-$\overrightarrow{x} = \begin{bmatrix} 0.1 \\
+$$\overrightarrow{x} = \begin{bmatrix} 0.1 \\
                                        -0.1 \\
                                         0.2 \\
                                         1.5 \\
                                         1.0 
-                        \end{bmatrix}$ 
-
-(where $x_1 = 0.1$, $x_2 = -0.1$, $x_3 = 0.2$, $x_4 = 1.5$, $x_5 = 1.0$)
+                        \end{bmatrix}
+$$ 
 
 To find the final binary output $Y$, we calculate the pre-activation $Z$ using the standard multi-line LaTeX alignment format:
 
@@ -120,7 +127,10 @@ $$\begin{alignat*}{4}
 Now, we apply the threshold step activation function to determine the binary classification:
 
 $$\begin{alignat*}{4}
-&& Y &= \begin{cases} 1 & \text{if } Z > 0 \\ 0 & \text{if } Z \le 0 \end{cases} && \text{Apply step activation function gating} \\
+&& Y &= \begin{cases} 1 & \text{if } Z > 0 \\
+                      \\
+                      0 & \text{if } Z \le 0 
+        \end{cases} && \text{Apply step activation function gating} \\
 && &= 1 && \because Z = 1.49 > 0
 \end{alignat*}$$
 
