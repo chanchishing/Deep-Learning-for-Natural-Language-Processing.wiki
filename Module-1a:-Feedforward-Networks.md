@@ -55,7 +55,11 @@ The **perceptron** is the absolute fundamental building block of artificial neur
 #### 1.3.2 The Pre-Activation Equation
 To compute the perceptron's output, we assume our input is an $n$-dimensional vector $\overrightarrow{x}$ consisting of $n$ individual real numbers:
 
-$$\overrightarrow{x} = \begin{bmatrix} x_1 \\ x_2 \\ \dots \\ x_n \end{bmatrix}$$
+$$\overrightarrow{x} = \begin{bmatrix} x_1 \\
+                                       x_2 \\
+                                       \dots \\
+                                       x_n 
+                        \end{bmatrix}$$
 
 Each input dimension $x_i$ is connected to the neuron by an individual weight $w_i$, representing the strength of that connection. Collectively, these weights form a weight vector $\overrightarrow{w}$ of dimension $n$. The neuron also possesses a scalar **bias term** $b$, which shifts the decision boundary away from the origin. 
 
