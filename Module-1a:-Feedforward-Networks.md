@@ -702,60 +702,6 @@ $$V = \\{ \text{Sam}, \text{likes}, \text{egg}, \text{cheese}, \text{$<$bos$>$},
 
 Where `<bos>` represents the "beginning of sentence" token, and `<eos>` represents the "end of sentence" token.
 
-#### 4.6.2 Co-occurrence Representation
-To represent these words numerically, we construct 6-dimensional **co-occurrence word embeddings**. In a co-occurrence space, the embedding vectors capture how often each vocabulary word appears near other words in a training corpus. Since our vocabulary size is exactly 6, each word embedding requires **6 dimensions** to map its relationships to all other word types in the lexicon.
-
-#### 4.6.3 Layer Architecture
-We design a **Bigram Language Model** using our 6D embeddings. A bigram model uses a history window of exactly $1$ previous word to predict the next word.
-
-* **Input Layer**: Since our history consists of only $1$ previous word, and our embedding dimension is $6$, the input layer has exactly **6 dimensions**.
-* **Hidden Layer**: We can choose any arbitrary number of hidden layers and dimensions to process the representations. A higher hidden dimension increases the capacity of our network to represent complex linguistic interactions.
-* **Output Layer**: Because we want to output a probability distribution over our entire vocabulary of $|V| = 6$ words to predict the next word, the output layer must have exactly **6 neurons**. 
-
-The raw output logits $\overrightarrow{z}_{out} \in \mathbb{R}^6$ are passed through a Softmax activation function to yield the final valid probability vector $\overrightarrow{y} \in \mathbb{R}^6$:
-
-$$\overrightarrow{y} = \text{softmax}(\overrightarrow{z}_{out})$$
-
-### 4.7 Computer Science Spotlights: PyTorch Embeddings
-
-For a software engineer, understanding how embeddings are handled in a deep learning library is critical. In PyTorch, dense word embeddings are implemented via the `nn.Embedding` class, which serves as a highly optimized lookup table.
-
-```python
-import torch
-import torch.nn as nn
-
-# 1. Define Vocabulary and Dimensions
-vocab = {"Sam": 0, "likes": 1, "egg": 2, "cheese": 3, "<bos>": 4, "<eos>": 5}
-vocab_size = len(vocab)  # 6
-embedding_dim = 6        # 6-dimensional dense embeddings
-
-# 2. Instantiate PyTorch Embedding Layer
-# This internally creates a trainable weight matrix of shape
-embedding_layer = nn.Embedding(num_embeddings=vocab_size, embedding_dim=embedding_dim)
-
-# 3. Perform a Lookup Pass
-# Suppose our historical word is "likes" (index 1)
-input_index = torch.tensor([1], dtype=torch.long)
-word_vector = embedding_layer(input_index)
-
-print("Dense vector for 'likes':\n", word_vector.detach().numpy())
-# Output shape is (Batch size of 1, 6-dimensional embedding)
-```
-
-Under the hood, feeding the index $1$ to `nn.Embedding` is mathematically identical to performing a matrix-vector multiplication with a one-hot vector $\overrightarrow{x}_{one-hot} = [0, 1, 0, 0, 0, 0]^T$. However, PyTorch skips this sparse matrix multiplication entirely, performing a direct, highly-efficient array lookup to save memory and CPU cycles during the forward pass.
-
-# New 4.6
-
-
-### 4.6 Designing a Concrete Bigram Language Model
-
-#### 4.6.1 Vocabulary Specification
-To see how a language model is constructed from scratch, let us specify an extremely small toy vocabulary $V$ containing $|V| = 6$ word types:
-
-$$V = \\{ \text{Sam}, \text{likes}, \text{egg}, \text{cheese}, \text{$<$bos$>$}, \text{$<$eos$>$} \\}$$
-
-Where `<bos>` represents the "beginning of sentence" token, and `<eos>` represents the "end of sentence" token.
-
 #### 4.6.2 Dense Word Representation
 To represent these words numerically, we construct 4-dimensional **dense word embeddings**. In this continuous space, each vocabulary word is mapped to a vector containing exactly **4 real numbers** ($d = 4$), which is smaller than our vocabulary size $|V| = 6$:
 * The **vocabulary size** ($|V| = 6$) determines the number of classes we are choosing from at the final output.
@@ -798,3 +744,163 @@ print("Dense vector for 'likes':\n", word_vector.detach().numpy())
 ```
 
 Under the hood, feeding the index $1$ to `nn.Embedding` is mathematically identical to performing a matrix-vector multiplication with a one-hot vector $\overrightarrow{x}_{one-hot} = [0, 1, 0, 0, 0, 0]^T$ and a $6 \times 4$ embedding weight matrix $E^T$. However, PyTorch skips this sparse matrix multiplication entirely, performing a direct, highly-efficient array lookup to save memory and CPU cycles during the forward pass.
+
+## 5. Mathematical Foundations of Feedforward Networks
+
+This section provides a rigorous, step-by-step mathematical walkthrough of the forward pass of a Feedforward Neural Network. Hand-calculating these linear algebra operations builds a deep, concrete intuition of how raw inputs are systematically mapped to activation states and, ultimately, to a final probability prediction.
+
+### 5.1 Architecture and Parameterization of a Multi-Layer Network
+
+To illustrate the mathematical flow, we define a small feedforward neural network with a 3-dimensional input layer, a 2-dimensional hidden layer, and a 1-dimensional output layer.
+
+```text
+  [Input Layer]             [Hidden Layer]            [Output Layer]
+    (Layer 0)                 (Layer 1)                 (Layer 2)
+  3 Raw Inputs    =====>      2 Neurons     =====>      1 Neuron
+                            (ReLU Activation)        (Sigmoid Activation)
+```
+
+#### 5.1.1 Visual and Algebraic Layout
+Our network consists of three sequential layers:
+1. **Input Layer (Layer 0)**: Composed of 3 input units representing our raw feature vector.
+2. **Hidden Layer (Layer 1)**: Composed of 2 hidden neurons that use the **Rectified Linear Unit (ReLU)** activation function to learn non-linear representations.
+3. **Output Layer (Layer 2)**: Composed of 1 output neuron that uses the **Sigmoid** activation function to output a valid binary classification probability.
+
+#### 5.1.2 Formal Algebraic Definitions
+Before performing computations, we represent all inputs and parameters as formal algebraic matrices and vectors.
+
+##### 5.1.2.1 Input Vector
+The raw input consists of a 3-dimensional vector, which we define as $\overrightarrow{x}$:
+
+$$\overrightarrow{x} = \begin{bmatrix} 1 \\
+                                       2 \\
+                                       3 \end{bmatrix}$$
+
+##### 5.1.2.2 Layer 1 (Hidden Layer) Parameters
+The parameters for the first layer consist of the weights and biases connecting the input layer to the hidden layer.
+* **Weight Matrix ($W_1$)**: This matrix connects the 3 inputs to the 2 hidden neurons. Because it maps from 3 dimensions to 2 dimensions, its dimensions are $2 \times 3$:
+
+$$W_1 = \begin{bmatrix} 0.1 & 0.3 & 0.5 \\
+                        0.2 & 0.4 & 0.6 \end{bmatrix}$$
+
+* **Bias Vector ($\overrightarrow{b_1}$)**: Each of the 2 hidden neurons possesses an individual bias. The bias vector $\overrightarrow{b_1}$ has dimensions $2 \times 1$:
+
+$$\overrightarrow{b_1} = \begin{bmatrix} 0.1 \\
+                                         0.1 \end{bmatrix}$$
+
+##### 5.1.2.3 Layer 2 (Output Layer) Parameters
+The parameters for the second layer consist of the weights and biases connecting the hidden layer to the output layer.
+* **Weight Matrix ($W_2$)**: This matrix connects the 2 hidden activations to the 1 output neuron. Because it maps from 2 dimensions to 1 dimension, its dimensions are $1 \times 2$:
+
+$$W_2 = \begin{bmatrix} 0.7 & 0.8 
+        \end{bmatrix}$$
+
+* **Scalar Bias ($b_2$)**: Since the output layer contains only 1 neuron, its bias is a scalar value rather than a vector:
+
+$$b_2 = 0.2$$
+
+### 5.2 Complete Step-by-Step Linear Algebra Derivation
+
+With our parameter matrices and input vectors formally specified, we perform the step-by-step linear algebra forward pass.
+
+#### 5.2.1 Hidden Layer Mathematical Forward Pass
+
+The hidden layer processes the input vector $\overrightarrow{x}$ by performing a linear projection followed by a non-linear activation gating.
+
+##### 5.2.1.1 Hidden Pre-activation Calculation
+We first compute the pre-activation vector $\overrightarrow{z_1} \in \mathbb{R}^2$ by multiplying the input vector $\overrightarrow{x}$ by the weight matrix $W_1$ and adding the bias vector $\overrightarrow{b_1}$:
+
+$$\overrightarrow{z_1} = W_1 \overrightarrow{x} + \overrightarrow{b_1}$$
+
+Using the standard alignment environment, we calculate this matrix-vector operations step-by-step:
+
+$$\begin{alignat*}{4}
+&& \overrightarrow{z_1} &= W_1 \overrightarrow{x} + \overrightarrow{b_1} && \text{Define the linear projection for Layer 1} \\
+&& &= \begin{bmatrix} 0.1 & 0.3 & 0.5 \\
+                      0.2 & 0.4 & 0.6 \end{bmatrix} \begin{bmatrix} 1 \\
+                                                                    2 \\
+                                                                    3 \end{bmatrix} + \begin{bmatrix} 0.1 \\
+                                                                                                      0.1 \end{bmatrix} && \text{Substitute given matrices and vectors} \\
+&& &= \begin{bmatrix} 0.1 \cdot 1 + 0.3 \cdot 2 + 0.5 \cdot 3 \\
+                      0.2 \cdot 1 + 0.4 \cdot 2 + 0.6 \cdot 3 \end{bmatrix} + \begin{bmatrix} 0.1 \\
+                                                                                              0.1 \end{bmatrix} && \text{Compute dot products for each hidden neuron} \\
+&& &= \begin{bmatrix} 0.1 + 0.6 + 1.5 \\
+                      0.2 + 0.8 + 1.8 \end{bmatrix} + \begin{bmatrix} 0.1 \\
+                                                                      0.1 \end{bmatrix} && \text{Simplify scalar product terms} \\
+&& &= \begin{bmatrix} 2.2 \\
+                      2.8 \end{bmatrix} + \begin{bmatrix} 0.1 \\
+                                                          0.1 \end{bmatrix} && \text{Sum the product terms inside the projection vector} \\
+&& &= \begin{bmatrix} 2.3 \\
+                      2.9 \end{bmatrix} && \text{Add the bias vector to complete pre-activation}
+\end{alignat*}$$
+
+##### 5.2.1.2 Hidden Activation Gating
+Next, we apply the non-linear **ReLU** activation function to our pre-activation vector $\overrightarrow{z_1}$ to obtain the hidden activation vector $\overrightarrow{h} \in \mathbb{R}^2$:
+
+$$\overrightarrow{h} = \text{ReLU}(\overrightarrow{z_1})$$
+
+Because ReLU is defined as $\text{ReLU}(z) = \max(0, z)$, it operates component-wise on our vector:
+
+$$\begin{alignat*}{4}
+&& \overrightarrow{h} &= \text{ReLU}(\overrightarrow{z_1}) && \text{Apply activation function component-wise} \\
+&& &= \begin{bmatrix} \max(0, 2.3) \\
+                      \max(0, 2.9) \end{bmatrix} && \text{Substitute computed pre-activation coordinates} \\
+&& &= \begin{bmatrix} 2.3 \\
+                      2.9 \end{bmatrix} && \because 2.3 > 0 \text{ and } 2.9 > 0 \text{ (identity function applies)}
+\end{alignat*}$$
+
+#### 5.2.2 Output Layer Mathematical Forward Pass
+
+The output layer takes the hidden activation vector $\overrightarrow{h}$ and processes it to produce the final network prediction.
+
+##### 5.2.2.1 Output Pre-activation Calculation
+We compute the scalar pre-activation $z_2 \in \mathbb{R}$ by taking the dot product of the weight vector $W_2$ and the hidden activation vector $\overrightarrow{h}$, and adding the scalar bias $b_2$:
+
+$$z_2 = W_2 \overrightarrow{h} + b_2$$
+
+Using the standard alignment environment, we calculate this step-by-step:
+
+$$\begin{alignat*}{4}
+&& z_2 &= W_2 \overrightarrow{h} + b_2 && \text{Define the linear projection for Layer 2} \\
+&& &= \begin{bmatrix} 0.7 & 0.8 
+       \end{bmatrix} 
+       \begin{bmatrix} 2.3 \\
+                       2.9 \end{bmatrix} + 0.2 && \text{Substitute given matrix, vector, and scalar} \\
+&& &= \left( 0.7 \cdot 2.3 + 0.8 \cdot 2.9 \right) + 0.2 && \text{Compute the vector dot product} \\
+&& &= \left( 1.61 + 2.32 \right) + 0.2 && \text{Simplify scalar product terms} \\
+&& &= 3.93 + 0.2 && \text{Sum the product terms} \\
+&& &= 4.13 && \text{Add the scalar bias to obtain the output pre-activation}
+\end{alignat*}$$
+
+##### 5.2.2.2 Probability Output Squash
+Finally, we apply the non-linear **Sigmoid** activation function to our scalar pre-activation $z_2$ to squash the value into a valid probability $y \in (0, 1)$:
+
+$$y = \text{sigmoid}(z_2)$$
+
+We calculate the final squashed prediction step-by-step:
+
+$$\begin{alignat*}{4}
+&& y &= \text{sigmoid}(z_2) && \text{Apply sigmoid activation function to pre-activation} \\
+&& &= \dfrac{1}{1 + e^{-z_2}} && \text{Substitute definition of the logistic sigmoid function} \\
+&& &= \dfrac{1}{1 + e^{-4.13}} && \text{Substitute calculated pre-activation value } z_2 = 4.13 \\
+&& &\approx \dfrac{1}{1 + 0.016083} && \text{Compute exponential power } e^{-4.13} \approx 0.016083 \\
+&& &\approx \dfrac{1}{1 + 0.016083} && \text{Sum terms in the denominator} \\
+&& &\approx 0.98417 && \text{Divide numerator by denominator to compute scalar probability} \\
+&& &\approx 0.984 && \text{Round output value to three decimal places}
+\end{alignat*}$$
+
+#### 5.2.3 Analytical Verification and Summary
+
+By performing a step-by-step linear algebra forward pass, we have mapped a 3-dimensional input vector to a single, continuous binary classification probability:
+* **Input**:
+ 
+$$\overrightarrow{x} = \begin{bmatrix} 1 & 2 & 3
+                       \end{bmatrix}^T$$
+
+* **Output**: 
+
+$$y \approx 0.984$$
+
+Assuming a standard decision boundary of $0.5$ for binary classification, our feedforward neural network classifies this input vector as belonging to **class 1** (the positive class), since the predicted probability $y \approx 0.984 > 0.5$. 
+
+This manual mathematical process represents the exact computational pipeline executed by deep learning frameworks millions of times during modern neural network training and inference.
