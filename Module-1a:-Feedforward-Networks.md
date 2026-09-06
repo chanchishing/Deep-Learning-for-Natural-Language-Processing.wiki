@@ -904,3 +904,176 @@ $$y \approx 0.984$$
 Assuming a standard decision boundary of $0.5$ for binary classification, our feedforward neural network classifies this input vector as belonging to **class 1** (the positive class), since the predicted probability $y \approx 0.984 > 0.5$. 
 
 This manual mathematical process represents the exact computational pipeline executed by deep learning frameworks millions of times during modern neural network training and inference.
+
+## 6. Sentence Embeddings with Feedforward Networks
+
+### 6.1 Introduction to Sentence Representations
+
+#### 6.1.1 Word Embeddings vs. Sentence Embeddings
+In previous chapters, we focused on **word embeddings**, which represent individual words as dense, continuous vector coordinates in a high-dimensional vector space. However, in many natural language processing applications, our objective shifts from classifying single words to classifying whole sequences of words, such as sentences, paragraphs, or entire documents. 
+
+To process sequence-level data, we introduce **sentence embeddings**. Just as a word embedding is a dense mathematical vector representing the semantic meaning of a single word, a sentence embedding is a dense vector of a fixed size that represents the collective semantic meaning of an entire sentence.
+
+#### 6.1.2 The Core Problem: Concatenation and Variable Lengths
+Before exploring sentence composition methods, it is critical to understand why we cannot simply reuse the word representation techniques we used for local historical windows (like bigram or trigram models). 
+
+In a local sliding window model, we look at a fixed number of preceding words. Because the history window length is constant, we can easily represent the history by **concatenating** the individual word vectors together into a larger input vector. For example, in a trigram model using 100-dimensional embeddings, we always look back at exactly 2 words. Concatenating these 2 vectors yields a constant input layer of exactly $200$ dimensions:
+
+$$d_{in} = 2 \cdot 100 = 200 \text{ dimensions}$$
+
+However, when our task involves processing an entire sentence (such as classifying a user's product review or a search query), the length of the input sequence is **variable and unpredictable**. Because feedforward neural networks require a **rigid, pre-defined input layer size** ($d_{in}$ must be constant), feeding raw concatenated word vectors of varying lengths directly into an MLP is structurally impossible.
+
+### 6.2 The Variable-Length Input Challenge
+
+#### 6.2.1 Real-World Sentiment Classification Examples
+To illustrate the variable-length problem in real-world NLP applications, let us look at three product reviews of varying lengths that we wish to classify as expressing positive or negative sentiment:
+
+1. **Review 1**: `"Very strong odor. Ended up returning these shoes."`
+2. **Review 2**: `"I love the design of this journal. Great style. I'll definitely buy from this brand again."`
+3. **Review 3**: `"arrived broken, can't use it, we'll send it back."`
+
+#### 6.2.2 Why Concatenation Fails with Feedforward Layers
+Suppose we attempt to represent these sentences for a feedforward network by concatenating their 100-dimensional word embeddings ($d = 100$):
+
+* **Review 1** contains approximately **8 words** (depending on how punctuation is tokenized). Concatenating these vectors results in an input dimension of:
+  $$d_{in} = 8 \cdot 100 = 800 \text{ dimensions}$$
+* **Review 3** contains approximately **9 words** (counting contractions and punctuation as separate tokens). Concatenating these vectors results in an input dimension of:
+  $$d_{in} = 9 \cdot 100 = 900 \text{ dimensions}$$
+* **Review 2** is even longer, containing over **15 words**, which would require an input layer of over $1,500$ dimensions.
+
+Because a feedforward network must have a **single, constant input layer dimension** chosen in advance, we cannot train a single MLP that directly takes an 800-dimensional vector for Review 1, a 900-dimensional vector for Review 3, and a 1,500-dimensional vector for Review 2. We must find a way to map any sequence of arbitrary length to a representation of a constant size.
+
+---
+
+### 6.3 Overcoming Variable-Length Contexts
+
+To resolve the input dimensionality mismatch, NLP engineers have developed two primary strategies:
+
+#### 6.3.1 Technique A: Padding
+**Padding** is a technique where we select a maximum sentence length $T_{max}$ in advance. 
+* Any input sentence that is longer than $T_{max}$ is truncated to fit the limit.
+* Any input sentence that is shorter than $T_{max}$ has its concatenated vector extended by appending **zero vectors** (vectors where all $d$ dimensions are $0.0$) to the end until its length is exactly $T_{max}$.
+
+* **Limitations of Padding**:
+  1. **Rigidity**: We must still choose an arbitrary maximum sequence length $T_{max}$ in advance, which is not completely flexible for exceptionally long inputs.
+  2. **Computational Waste**: For short sentences, a large portion of the input vector consists of padded zeros. The network is forced to perform a massive amount of unnecessary matrix multiplications with zero values, wasting memory bandwidth and slowing down both training and inference.
+
+#### 6.3.2 Technique B: Sentence Composition (Sentence Embeddings)
+The more elegant and widely used solution is to construct a **sentence embedding**. Instead of concatenating the word vectors side-by-side, we combine them mathematically to produce a single, dense vector representation of the entire sentence that matches the size of a single word embedding ($d$).
+
+Because the resulting sentence embedding always has exactly $d$ dimensions regardless of whether the sentence contains 3 words or 300 words, we can feed it directly into a standard feedforward network with a constant input layer size of $d_{in} = d$.
+
+### 6.4 Sentence Composition Heuristics (Pooling)
+
+A very simple, computationally cheap, yet surprisingly effective way to construct a sentence embedding is to use **component-wise pooling heuristics** over the individual word vectors. 
+
+Let a sentence $S$ contain $T$ words: $w_1, w_2, \dots, w_T$.
+Each word $w_t$ is represented by a dense embedding vector $\overrightarrow{x}_t \in \mathbb{R}^d$.
+The pooled sentence embedding is denoted as $\overrightarrow{s} \in \mathbb{R}^d$.
+
+#### 6.4.1 Component-wise Sum Pooling
+In **sum pooling**, the sentence embedding is computed by taking the algebraic vector sum of all individual word vectors in the sequence:
+
+$$\overrightarrow{s}_{sum} = \sum\limits_{t=1}^{T} \overrightarrow{x}_t$$
+
+Despite its mathematical simplicity, sum pooling is a surprisingly robust baseline in NLP, as it aggregates the semantic features of all words in a sentence into a single cumulative vector.
+
+#### 6.4.2 Component-wise Average Pooling
+In **average pooling**, we compute the mean of the individual word vectors. This is equivalent to dividing the sum-pooled vector by the total number of tokens $T$ in the sentence:
+
+$$\overrightarrow{s}_{avg} = \dfrac{1}{T} \sum\limits_{t=1}^{T} \overrightarrow{x}_t$$
+
+Average pooling is highly effective because it prevents the magnitude of the sentence embedding from scaling with the length of the sentence, keeping the values in a consistent range.
+
+#### 6.4.3 Component-wise Max and Min Pooling
+Alternatively, we can perform component-wise extremum pooling. 
+
+In **max pooling**, each coordinate $i$ in the sentence embedding is chosen by finding the maximum value in that specific coordinate across all word vectors in the sequence:
+
+$$s_i = \max\limits_{t \in \{1, 2, \dots, T\}} x_{t, i} \quad \text{for each dimension } i \in \{1, 2, \dots, d\}$$
+
+In **min pooling**, each coordinate $i$ is chosen by finding the minimum value in that specific coordinate across all word vectors in the sequence:
+
+$$s_i = \min\limits_{t \in \{1, 2, \dots, T\}} x_{t, i} \quad \text{for each dimension } i \in \{1, 2, \dots, d\}$$
+
+These extremum heuristics are useful for capturing the most salient or prominent features present in any word in the sentence, regardless of where that word appeared.
+
+---
+
+### 6.5 Hands-on Sentence Embedding Calculation
+
+#### 6.5.1 Step-by-Step Sum Pooling Worked Example
+To see how a sentence embedding is computed manually, let us trace a concrete worked example using **sum pooling**.
+
+**Given Target Sentence**: `"a great product"` ($T = 3$)
+
+Suppose we are working in a 3-dimensional vector space ($d = 3$), where the dense word embeddings for our three vocabulary words are defined as:
+
+$$\overrightarrow{x}\_{\text{a}} = \begin{bmatrix} 1 \\
+                                                   2 \\
+                                                   0 \end{bmatrix}, \quad \overrightarrow{x}\_{\text{great}} = \begin{bmatrix} 3 \\
+                                                                                                                               1 \\
+                                                                                                                               2 \end{bmatrix}, \quad \overrightarrow{x}\_{\text{product}} = \begin{bmatrix} 2 \\
+                                                                            1 \\
+                                                                            3 \end{bmatrix}$$
+
+We calculate the sum-pooled sentence embedding vector $\overrightarrow{s}$ step-by-step:
+
+$$\begin{alignat*}{4}
+&& \overrightarrow{s} &= \sum\limits_{t=1}^{3} \overrightarrow{x}_t && \text{Definition of sum pooling composition} \\
+&& &= \overrightarrow{x}_{\text{a}} + \overrightarrow{x}_{\text{great}} + \overrightarrow{x}_{\text{product}} && \text{Expand summation over the sentence sequence} \\
+&& &= \begin{bmatrix} 1 \\
+                      2 \\
+                      0 \end{bmatrix} + \begin{bmatrix} 3 \\
+                                                        1 \\
+                                                        2 \end{bmatrix} + \begin{bmatrix} 2 \\
+                                                                                          1 \\
+                                                                                          3 \end{bmatrix} && \text{Substitute given 3D word embedding values} \\
+&& &= \begin{bmatrix} 1 + 3 + 2 \\
+                      2 + 1 + 1 \\
+                      0 + 2 + 3 \end{bmatrix} && \text{Perform component-wise addition for each dimension} \\
+&& &= \begin{bmatrix} 6 \\
+                      4 \\
+                      5 \end{bmatrix} && \text{Arrive at final 3D sentence embedding vector}
+\end{alignat*}$$
+
+### 6.6 Network Architecture with Sentence Embeddings
+
+#### 6.6.1 Structural Block Diagram Representation
+Once the individual word vectors are aggregated into a fixed-size sentence embedding, it is fed as the input layer into a feedforward neural network. Let us trace the computational flow of a complete sentiment classification network:
+
+```text
+       [Output Layer]        ===> Predictions: [Positive, Neutral, Negative]
+             ^
+             | (Weights W2, Bias b2)
+             |
+       [Hidden Layer]        ===> Coordinates of non-linear activations
+             ^
+             | (Weights W1, Bias b1)
+             |
+    [Sentence Embedding]     ===> s = [6, 4, 5]^T (Fixed size)
+             ^
+             | (Summation composition / pooling)
+             |
+  [Word Embeddings Layer]    ===> e_a, e_great, e_product
+             ^
+             | (Embedding Lookup Matrix)
+             |
+    [Input Words (Tokens)]   ===> "a", "great", "product"
+```
+
+#### 6.6.2 Hidden Layer Gating and Capacity Scaling
+We pass the pooled sentence embedding $\overrightarrow{s}$ through the subsequent feedforward layers.
+
+1. **The First Hidden Layer**:
+   The input sentence vector $\overrightarrow{s}$ is projected to the hidden layer using a weight matrix $W_1$ and a bias vector $\overrightarrow{b}_1$. In this architecture, a **hyperbolic tangent ($\tanh$)** activation function is applied to the pre-activation outputs:
+
+   $$\overrightarrow{h} = \tanh\left( W_1 \overrightarrow{s} + \overrightarrow{b}_1 \right)$$
+   
+2. **The Output Layer**:
+   The hidden representations $\overrightarrow{h}$ are projected to the output layer using a second weight matrix $W_2$ and bias vector $\overrightarrow{b}_2$ to calculate raw logits $\overrightarrow{z}\_{out}$. Since we are classifying sentences into three mutually exclusive categories (positive, neutral, negative), we apply the **Softmax** activation function to obtain our final probability distribution $\overrightarrow{y}$:
+
+   $$\overrightarrow{y} = \text{softmax}\left( W_2 \overrightarrow{h} + \overrightarrow{b}_2 \right)$$
+
+* **Capacity and Scaling Note**: 
+  When using sentence embeddings with MLPs, the number of hidden layers and their dimensions represent the capacity of your network. Adding more hidden layers or increasing the hidden dimensions allows the model to learn more complex, non-linear interactions between the semantic features captured by the sentence embedding, though it requires more parameters to train. For extremely complex sentence semantics, modern models leverage massive pre-trained transformer-based networks to create highly context-sensitive sentence embeddings, but simple component-wise pooling remains a highly effective baseline for standard classifiers.
