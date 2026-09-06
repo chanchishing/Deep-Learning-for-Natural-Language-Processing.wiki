@@ -585,3 +585,145 @@ loss = criterion(outputs, targets) # Compute loss metric
 loss.backward()             # Run backward pass to compute gradients of parameters
 optimizer.step()            # Update model parameters using the computed gradients
 ```
+
+# Module 1a: Feedforward Networks — Study Notes
+
+## 4. Feedforward Networks in NLP
+
+### 4.1 Historical Context and Baseline Applications
+
+#### 4.1.1 Pre-Transformer Deep Learning Paradigm
+Before the development of self-attention mechanisms and Transformer models, **Multi-Layer Perceptrons (MLPs)** or Feedforward Neural Networks were the workhorses of the early deep learning era in NLP. Following the surge of deep learning, they provided a general-purpose, non-linear classification framework that could map linguistic inputs to target outputs without the need for manual feature templates. While feedforward networks do not model temporal sequences natively, they served as the foundational building blocks for representing words and sentences in continuous spaces.
+
+#### 4.1.2 Core Tasks
+Historically, feedforward layers were successfully applied to several core NLP tasks:
+* **Word Sense Disambiguation (WSD)**: Determining the correct meaning of a polysemous word based on its local context.
+* **Sentiment Classification**: Categorizing sentences or documents as positive, negative, or neutral.
+* **Language Modeling**: Modeling word probability distributions over local, fixed-length histories.
+
+### 4.2 Language Modeling with Feedforward Networks
+
+#### 4.2.1 The History Constraint
+In language modeling, the goal is to predict the probability of the next token $w_t$ given its historical context $w_{1}, w_{2}, \dots, w_{t-1}$:
+
+$$P(w_t \\mid w_{1}, w_{2}, \\dots, w_{t-1})$$
+
+In natural language, the length of this context is **variable** and theoretically unbounded. For instance, a user's prompt in a chat system can range from a single word to several paragraphs. Because feedforward neural networks require a **rigid, fixed-size input layer** ($d_{in}$ must be defined in advance), they cannot natively ingest variable-length histories.
+
+#### 4.2.2 The Sliding Window Solution
+To circumvent this architectural limitation, we impose a **Markov assumption** and use a **sliding window of a fixed length** $N$ (typically $N \\in \\{2, 3, 5\\}$) to truncate the historical context. Under this formulation, the model only considers the $N-1$ preceding words to predict the next word:
+
+$$P(w_t \\mid w_{1}, w_{2}, \\dots, w_{t-1}) \\approx P(w_t \\mid w_{t-N+1}, \\dots, w_{t-1})$$
+
+By restricting the context to a fixed window of size $N-1$, we can map the inputs to a set of $N-1$ input layers of constant dimension, allowing feedforward networks to process textual history.
+
+### 4.3 Input Representation Techniques
+
+#### 4.3.1 One-Hot Vectors
+The simplest way to represent words mathematically is via **one-hot encoding**. Given a vocabulary $V$, each word is represented as a sparse binary vector $\\overrightarrow{x} \\in \\{0, 1\\}^{|V|}$ where all dimensions are $0$ except for a single coordinate corresponding to the word's unique index in the vocabulary:
+
+$$\\overrightarrow{x}_{one-hot} = \\begin{bmatrix} 0 \\\\ \\dots \\\\ 1 \\\\ \\dots \\\\ 0 \\end{bmatrix}$$
+
+* **Limitations**:\n  1. **High-Dimensional Memory Inefficiency**: If the vocabulary contains $|V| = 50,000$ words, each word requires a 50,000-dimensional vector. Processing a window of $N$ words leads to massive, sparse input layers.\n  2. **Orthogonality & Lack of Similarity**: The dot product between any two distinct one-hot vectors is always $0$. Mathematically:\n     $$\\overrightarrow{x}_{cat} \\cdot \\overrightarrow{x}_{dog} = 0$$\n     This treats all words as completely independent and equidistant, failing to capture semantic similarities (e.g., that \"cat\" and \"dog\" are both pets).
+
+#### 4.3.2 Dense Word Embeddings
+To resolve these issues, we map each word to a low-dimensional, continuous vector space, creating **dense word embeddings** $\\overrightarrow{e} \\in \\mathbb{R}^d$ where the embedding dimension $d \\ll |V|$ (typically $50 \\le d \\le 300$). 
+* **The Embedding Layer Lookup**: Let $E \\in \\mathbb{R}^{d \\times |V|}$ be the trainable embedding weight matrix, where each column $j$ represents the dense vector for vocabulary word $j$. The retrieval of a word vector is mathematically equivalent to multiplying the embedding matrix by the word's one-hot vector $\\overrightarrow{x}_{one-hot}$:
+  $$\\overrightarrow{e} = E \\overrightarrow{x}_{one-hot}$$
+* **Advantages**:\n  1. **Low Parameter Footprint**: Compressing inputs into lower dimensions drastically reduces the weights required in subsequent feedforward layers.\n  2. **Pre-trained Semantic Features**: Embeddings can be pre-trained on massive corpora (using algorithms like Word2Vec or GloVe) to capture geometric relationships. Words with similar semantic meanings or syntactic roles end up close to each other in vector space, meaning their cosine similarity is high:\n     $$\\cos(\\theta) = \\dfrac{\\overrightarrow{e}_{cat} \\cdot \\overrightarrow{e}_{dog}}{\\|\\overrightarrow{e}_{cat}\\| \\|\\overrightarrow{e}_{dog}\\|} \\approx 0.85$$
+
+### 4.4 Output Layer Design and Scale Bottlenecks
+
+#### 4.4.1 Vocabulary Scaling Issues
+In language modeling, the output layer must predict the probability distribution over the entire vocabulary $V$. The network computes a raw pre-activation logit vector $\\overrightarrow{z}_{out} \\in \\mathbb{R}^{|V|}$, which is normalized using the **Softmax** activation function:
+
+$$P(w_t = v_j \\mid \\text{context}) = \\dfrac{e^{z_{j}}}{\\sum\\limits_{k=1}^{|V|} e^{z_{k}}}$$
+
+* **The Computational Bottleneck**: Because $|V|$ can be extremely large (often $10,000$ to $100,000+$ words), calculating the denominator sum $\\sum\\limits_{k=1}^{|V|} e^{z_{k}}$ is incredibly expensive. It requires computing exponential powers for tens of thousands of dimensions for every single forward and backward pass, which severely slows down training and inference.
+
+#### 4.4.2 Mitigation Strategies
+To maintain computational efficiency, two primary strategies are used in feedforward models:
+1. **Vocabulary Clipping**: Truncating the vocabulary size $|V|$ to include only the most frequent words (e.g., top $10,000$ words) and mapping all other rarer words to a special out-of-vocabulary symbol `_UNK_`.
+2. **Candidate Vocabulary Selection**: Limiting the softmax calculation during inference to a small, pre-filtered subset of candidate words that are likely to appear in the current context, rather than evaluating the entire vocabulary.
+
+### 4.5 Parameter Counting in Feedforward Architectures
+
+#### 4.5.1 Structural Accounting Rules
+To compute the parameter complexity of a neural network, we must calculate the exact size of all trainable weight matrices and bias vectors. Note that we do not count the number of variables (e.g., $W$ and $\\overrightarrow{b}$), but rather the **total number of individual scalar values** contained within those tensors:
+1. **Weights ($W$)**: For a linear layer mapping from input dimension $d_{in}$ to output dimension $d_{out}$, the weight matrix $W$ has dimensions $d_{out} \\times d_{in}$. Thus, it contains $d_{out} \\cdot d_{in}$ individual parameters.
+2. **Biases ($\\overrightarrow{b}$)**: Each destination neuron in the layer has an individual scalar bias. For an output dimension $d_{out}$, the bias vector $\\overrightarrow{b}$ contains $d_{out}$ parameters.
+
+#### 4.5.2 Complete Worked Example
+Let us compute the total parameters of a small network containing exactly 1 hidden layer and 1 output layer with the following architecture:
+* **Input Layer**: $d_{in} = 5$
+* **Hidden Layer**: $d_{hid} = 3$
+* **Output Layer**: $d_{out} = 1$
+
+Using the standard alignment environment, we calculate the parameter breakdown step-by-step:
+
+$$\begin{alignat*}{4}
+&& P_1 &= (d_{hid} \cdot d_{in}) + d_{hid} && \text{Total parameters in Layer 1 (Input to Hidden)} \\\\
+&& &= (3 \cdot 5) + 3 && \text{Substitute } d_{in} = 5, d_{hid} = 3 \\\\
+&& &= 15 + 3 && \text{15 weight connections plus 3 neuron bias parameters} \\\\
+&& &= 18 && \text{Total parameters for Layer 1} \\\\
+&& P_2 &= (d_{out} \cdot d_{hid}) + d_{out} && \text{Total parameters in Layer 2 (Hidden to Output)} \\\\
+&& &= (1 \cdot 3) + 1 && \text{Substitute } d_{hid} = 3, d_{out} = 1 \\\\
+&& &= 3 + 1 && \text{3 weight connections plus 1 scalar bias parameter} \\\\
+&& &= 4 && \text{Total parameters for Layer 2} \\\\
+&& P_{total} &= P_1 + P_2 && \text{Add parameters across all layers in the network} \\\\
+&& &= 18 + 4 && \text{Substitute Layer 1 and Layer 2 parameter counts} \\\\
+&& &= 22 && \text{Total parameters of the entire MLP network}
+\end{alignat*}$$
+
+This confirms that the toy model contains exactly **22 parameters** in total.
+
+### 4.6 Designing a Concrete Bigram Language Model
+
+#### 4.6.1 Vocabulary Specification
+To see how a language model is constructed from scratch, let us specify an extremely small toy vocabulary $V$ containing $|V| = 6$ word types:
+
+$$V = \{ \text{Sam}, \text{likes}, \text{egg}, \text{cheese}, \text{<bos>}, \text{<eos>} \}$$
+
+Where `<bos>` represents the "beginning of sentence" token, and `<eos>` represents the "end of sentence" token.
+
+#### 4.6.2 Co-occurrence Representation
+To represent these words numerically, we construct 6-dimensional **co-occurrence word embeddings**. In a co-occurrence space, the embedding vectors capture how often each vocabulary word appears near other words in a training corpus. Since our vocabulary size is exactly 6, each word embedding requires **6 dimensions** to map its relationships to all other word types in the lexicon.
+
+#### 4.6.3 Layer Architecture
+We design a **Bigram Language Model** using our 6D embeddings. A bigram model uses a history window of exactly $1$ previous word to predict the next word.
+
+* **Input Layer**: Since our history consists of only $1$ previous word, and our embedding dimension is $6$, the input layer has exactly **6 dimensions**.
+* **Hidden Layer**: We can choose any arbitrary number of hidden layers and dimensions to process the representations. A higher hidden dimension increases the capacity of our network to represent complex linguistic interactions.
+* **Output Layer**: Because we want to output a probability distribution over our entire vocabulary of $|V| = 6$ words to predict the next word, the output layer must have exactly **6 neurons**. 
+
+The raw output logits $\overrightarrow{z}_{out} \in \mathbb{R}^6$ are passed through a Softmax activation function to yield the final valid probability vector $\overrightarrow{y} \in \mathbb{R}^6$:
+
+$$\overrightarrow{y} = \text{softmax}(\overrightarrow{z}_{out})$$
+
+### 4.7 Computer Science Spotlights: PyTorch Embeddings
+
+For a software engineer, understanding how embeddings are handled in a deep learning library is critical. In PyTorch, dense word embeddings are implemented via the `nn.Embedding` class, which serves as a highly optimized lookup table.
+
+```python
+import torch
+import torch.nn as nn
+
+# 1. Define Vocabulary and Dimensions
+vocab = {"Sam": 0, "likes": 1, "egg": 2, "cheese": 3, "<bos>": 4, "<eos>": 5}
+vocab_size = len(vocab)  # 6
+embedding_dim = 6        # 6-dimensional dense embeddings
+
+# 2. Instantiate PyTorch Embedding Layer
+# This internally creates a trainable weight matrix of shape
+embedding_layer = nn.Embedding(num_embeddings=vocab_size, embedding_dim=embedding_dim)
+
+# 3. Perform a Lookup Pass
+# Suppose our historical word is "likes" (index 1)
+input_index = torch.tensor([1], dtype=torch.long)
+word_vector = embedding_layer(input_index)
+
+print("Dense vector for 'likes':\n", word_vector.detach().numpy())
+# Output shape is (Batch size of 1, 6-dimensional embedding)
+```
+
+Under the hood, feeding the index $1$ to `nn.Embedding` is mathematically identical to performing a matrix-vector multiplication with a one-hot vector $\overrightarrow{x}_{one-hot} = [0, 1, 0, 0, 0, 0]^T$. However, PyTorch skips this sparse matrix multiplication entirely, performing a direct, highly-efficient array lookup to save memory and CPU cycles during the forward pass.
