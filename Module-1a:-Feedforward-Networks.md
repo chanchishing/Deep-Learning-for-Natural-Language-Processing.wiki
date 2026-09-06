@@ -620,17 +620,33 @@ By restricting the context to a fixed window of size $N-1$, we can map the input
 ### 4.3 Input Representation Techniques
 
 #### 4.3.1 One-Hot Vectors
-The simplest way to represent words mathematically is via **one-hot encoding**. Given a vocabulary $V$, each word is represented as a sparse binary vector $\\overrightarrow{x} \\in \\{0, 1\\}^{|V|}$ where all dimensions are $0$ except for a single coordinate corresponding to the word's unique index in the vocabulary:
+The simplest way to represent words mathematically is via **one-hot encoding**. Given a vocabulary $V$, each word is represented as a sparse binary vector $\overrightarrow{x} \in \{0, 1\}^{|V|}$ where all dimensions are $0$ except for a single coordinate corresponding to the word's unique index in the vocabulary:
 
-$$\\overrightarrow{x}_{one-hot} = \\begin{bmatrix} 0 \\\\ \\dots \\\\ 1 \\\\ \\dots \\\\ 0 \\end{bmatrix}$$
+$$\overrightarrow{x}_{one-hot} = \begin{bmatrix} 0 \\
+                                                 \dots \\
+                                                 1 \\
+                                                 \dots \\
+                                                 0 \end{bmatrix}$$
 
-* **Limitations**:\n  1. **High-Dimensional Memory Inefficiency**: If the vocabulary contains $|V| = 50,000$ words, each word requires a 50,000-dimensional vector. Processing a window of $N$ words leads to massive, sparse input layers.\n  2. **Orthogonality & Lack of Similarity**: The dot product between any two distinct one-hot vectors is always $0$. Mathematically:\n     $$\\overrightarrow{x}_{cat} \\cdot \\overrightarrow{x}_{dog} = 0$$\n     This treats all words as completely independent and equidistant, failing to capture semantic similarities (e.g., that \"cat\" and \"dog\" are both pets).
+* **Limitations**:
+  1. **High-Dimensional Memory Inefficiency**: If the vocabulary contains $|V| = 50,000$ words, each word requires a 50,000-dimensional vector. Processing a window of $N$ words leads to massive, sparse input layers.
+  2. **Orthogonality & Lack of Similarity**: The dot product between any two distinct one-hot vectors is always $0$. Mathematically:
+
+     $$\overrightarrow{x}\_{cat} \cdot \overrightarrow{x}\_{dog} = 0$$
+
+     This treats all words as completely independent and equidistant, failing to capture semantic similarities (e.g., that "cat" and "dog" are both pets).
 
 #### 4.3.2 Dense Word Embeddings
-To resolve these issues, we map each word to a low-dimensional, continuous vector space, creating **dense word embeddings** $\\overrightarrow{e} \\in \\mathbb{R}^d$ where the embedding dimension $d \\ll |V|$ (typically $50 \\le d \\le 300$). 
-* **The Embedding Layer Lookup**: Let $E \\in \\mathbb{R}^{d \\times |V|}$ be the trainable embedding weight matrix, where each column $j$ represents the dense vector for vocabulary word $j$. The retrieval of a word vector is mathematically equivalent to multiplying the embedding matrix by the word's one-hot vector $\\overrightarrow{x}_{one-hot}$:
-  $$\\overrightarrow{e} = E \\overrightarrow{x}_{one-hot}$$
-* **Advantages**:\n  1. **Low Parameter Footprint**: Compressing inputs into lower dimensions drastically reduces the weights required in subsequent feedforward layers.\n  2. **Pre-trained Semantic Features**: Embeddings can be pre-trained on massive corpora (using algorithms like Word2Vec or GloVe) to capture geometric relationships. Words with similar semantic meanings or syntactic roles end up close to each other in vector space, meaning their cosine similarity is high:\n     $$\\cos(\\theta) = \\dfrac{\\overrightarrow{e}_{cat} \\cdot \\overrightarrow{e}_{dog}}{\\|\\overrightarrow{e}_{cat}\\| \\|\\overrightarrow{e}_{dog}\\|} \\approx 0.85$$
+To resolve these issues, we map each word to a low-dimensional, continuous vector space, creating **dense word embeddings** $\overrightarrow{e} \in \mathbb{R}^d$ where the embedding dimension $d \ll |V|$ (typically $50 \\le d \\le 300$). 
+* **The Embedding Layer Lookup**: Let $E \in \mathbb{R}^{d \times |V|}$ be the trainable embedding weight matrix, where each column $j$ represents the dense vector for vocabulary word $j$. The retrieval of a word vector is mathematically equivalent to multiplying the embedding matrix by the word's one-hot vector $\overrightarrow{x}\_{one-hot}$:
+
+  $$\overrightarrow{e} = E \overrightarrow{x}_{one-hot}$$
+
+* **Advantages**:
+  1. **Low Parameter Footprint**: Compressing inputs into lower dimensions drastically reduces the weights required in subsequent feedforward layers.
+  2. **Pre-trained Semantic Features**: Embeddings can be pre-trained on massive corpora (using algorithms like Word2Vec or GloVe) to capture geometric relationships. Words with similar semantic meanings or syntactic roles end up close to each other in vector space, meaning their cosine similarity is high:
+
+     $$\cos(\theta) = \dfrac{\overrightarrow{e}\_{cat} \cdot \overrightarrow{e}\_{dog}}{\|\overrightarrow{e}\_{cat}\| \|\overrightarrow{e}\_{dog}\|} \approx 0.85$$
 
 ### 4.4 Output Layer Design and Scale Bottlenecks
 
@@ -656,7 +672,7 @@ To compute the parameter complexity of a neural network, we must calculate the e
 #### 4.5.2 Complete Worked Example
 Let us compute the total parameters of a small network containing exactly 1 hidden layer and 1 output layer with the following architecture:
 * **Input Layer**: $d_{in} = 5$
-* **Hidden Layer**: $d_{hid} = 3$
+* **Hidden Layer**: $d_{hid} = 3$, each taking input from all the 5 sources in Input Layer
 * **Output Layer**: $d_{out} = 1$
 
 Using the standard alignment environment, we calculate the parameter breakdown step-by-step:
