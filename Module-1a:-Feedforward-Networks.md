@@ -698,7 +698,7 @@ This confirms that the toy model contains exactly **22 parameters** in total.
 #### 4.6.1 Vocabulary Specification
 To see how a language model is constructed from scratch, let us specify an extremely small toy vocabulary $V$ containing $|V| = 6$ word types:
 
-$$V = \{ \text{Sam}, \text{likes}, \text{egg}, \text{cheese}, \text{<bos>}, \text{<eos>} \}$$
+$$V = \\{ \text{Sam}, \text{likes}, \text{egg}, \text{cheese}, \text{$<$bos$>$}, \text{$<$eos$>$} \\}$$
 
 Where `<bos>` represents the "beginning of sentence" token, and `<eos>` represents the "end of sentence" token.
 
@@ -743,3 +743,58 @@ print("Dense vector for 'likes':\n", word_vector.detach().numpy())
 ```
 
 Under the hood, feeding the index $1$ to `nn.Embedding` is mathematically identical to performing a matrix-vector multiplication with a one-hot vector $\overrightarrow{x}_{one-hot} = [0, 1, 0, 0, 0, 0]^T$. However, PyTorch skips this sparse matrix multiplication entirely, performing a direct, highly-efficient array lookup to save memory and CPU cycles during the forward pass.
+
+# New 4.6
+
+
+### 4.6 Designing a Concrete Bigram Language Model
+
+#### 4.6.1 Vocabulary Specification
+To see how a language model is constructed from scratch, let us specify an extremely small toy vocabulary $V$ containing $|V| = 6$ word types:
+
+$$V = \\{ \text{Sam}, \text{likes}, \text{egg}, \text{cheese}, \text{$<$bos$>$}, \text{$<$eos$>$} \\}$$
+
+Where `<bos>` represents the "beginning of sentence" token, and `<eos>` represents the "end of sentence" token.
+
+#### 4.6.2 Dense Word Representation
+To represent these words numerically, we construct 4-dimensional **dense word embeddings**. In this continuous space, each vocabulary word is mapped to a vector containing exactly **4 real numbers** ($d = 4$), which is smaller than our vocabulary size $|V| = 6$:
+* The **vocabulary size** ($|V| = 6$) determines the number of classes we are choosing from at the final output.
+* The **embedding dimension** ($d = 4$) represents the compressed feature space we use to encode semantic meaning.
+
+#### 4.6.3 Layer Architecture
+We design a **Bigram Language Model** using our 4D embeddings. A bigram model uses a history window of exactly $1$ previous word to predict the next word.
+
+* **Input Layer**: Since our history consists of only $1$ previous word, and our embedding dimension is $4$, the input layer has exactly **4 dimensions**. It acts as a receiver for the 4-dimensional embedding vector of the historical token.
+* **Hidden Layer**: We can choose any arbitrary number of hidden layers and dimensions to process the representations. A higher hidden dimension increases the capacity of our network to represent complex linguistic interactions.
+* **Output Layer**: Because we want to output a probability distribution over our entire vocabulary of $|V| = 6$ words to predict the next word, the output layer must have exactly **6 neurons**. 
+
+The raw output logits $\overrightarrow{z}_{out} \in \mathbb{R}^6$ are passed through a Softmax activation function to yield the final valid probability vector $\overrightarrow{y} \in \mathbb{R}^6$:
+
+$$\overrightarrow{y} = \text{softmax}(\overrightarrow{z}_{out})$$
+
+#### 4.6.4 PyTorch Implementation Example of Input Embeddings and Lookup Mechanics 
+For a software engineer, understanding how embeddings are handled in a deep learning library is critical. In PyTorch, dense word embeddings are implemented via the `nn.Embedding` class, which serves as a highly optimized lookup table.
+
+```python
+import torch
+import torch.nn as nn
+
+# 1. Define Vocabulary and Dimensions
+vocab = {"Sam": 0, "likes": 1, "egg": 2, "cheese": 3, "<bos>": 4, "<eos>": 5}
+vocab_size = len(vocab)  # 6
+embedding_dim = 4        # 4-dimensional dense embeddings (d = 4)
+
+# 2. Instantiate PyTorch Embedding Layer
+# This internally creates a trainable weight matrix of shape [6, 4] (vocab_size x embedding_dim)
+embedding_layer = nn.Embedding(num_embeddings=vocab_size, embedding_dim=embedding_dim)
+
+# 3. Perform a Lookup Pass
+# Suppose our historical word is "likes" (index 1)
+input_index = torch.tensor([1], dtype=torch.long)
+word_vector = embedding_layer(input_index)
+
+print("Dense vector for 'likes':\n", word_vector.detach().numpy())
+# Output shape is [1, 4] (Batch size of 1, 4-dimensional embedding)
+```
+
+Under the hood, feeding the index $1$ to `nn.Embedding` is mathematically identical to performing a matrix-vector multiplication with a one-hot vector $\overrightarrow{x}_{one-hot} = [0, 1, 0, 0, 0, 0]^T$ and a $6 \times 4$ embedding weight matrix $E^T$. However, PyTorch skips this sparse matrix multiplication entirely, performing a direct, highly-efficient array lookup to save memory and CPU cycles during the forward pass.
