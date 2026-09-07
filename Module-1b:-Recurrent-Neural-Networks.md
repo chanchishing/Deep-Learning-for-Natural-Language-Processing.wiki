@@ -780,3 +780,185 @@ This high-level network processes the sequential words of the sentence (e.g., *"
 $$\overrightarrow{y}_t = \text{Softmax}\left(W_y \overrightarrow{h}_t^{\text{word}} + \overrightarrow{b}_y\right)$$
 
 Through this hierarchical combination, the final classification layer makes its POS-tag prediction using both broad sequential word context and local sub-word spelling features, resulting in a significantly more robust and accurate NLP tagger.
+
+## 7: Recurrent Neural Networks in Python (PyTorch Implementation)
+
+### 7.1. PyTorch RNN Class (`torch.nn.RNN`) Deep Dive
+To transition from mathematical formulations and hand-written calculations to active code, we utilize the **PyTorch library**, specifically the `torch.nn.RNN` module. PyTorch abstracts the complex loop and parameter-sharing architecture of RNNs, allowing us to build and train sequential models efficiently.
+
+#### 7.1.1. Under-the-Hood Mathematical Formulation
+When PyTorch processes an input sequence, the under-the-hood equation evaluated for each element at time step $t$ is defined as:
+
+$$\overrightarrow{h}_t = \tanh\left(\overrightarrow{x}_t W_{ih}^T + \overrightarrow{b}\_{ih} + \overrightarrow{h}\_{t-1} W_{hh}^T + \overrightarrow{b}\_{hh}\right)$$
+
+Where:
+- $\overrightarrow{x}_t$ is the input vector at time step $t$.
+- $\overrightarrow{h}_{t-1}$ is the hidden state vector from the previous time step $t-1$.
+- $\overrightarrow{h}_t$ is the updated hidden state vector at the current step $t$.
+- $W_{ih}$ and $W_{hh}$ are the input-to-hidden and hidden-to-hidden weight matrices, respectively.
+- $\overrightarrow{b}\_{ih}$ and $\overrightarrow{b}\_{hh}$ are their corresponding bias vectors.
+
+**(Note: PyTorch uses transposed weight matrices $W_{ih}^T$ and $W_{hh}^T$ because it operates on inputs represented as row vectors rather than column vectors. Additionally, you can specify `nonlinearity='relu'` to substitute the $\tanh$ activation with the $\text{ReLU}$ function, which matches our toy calculations).**
+
+#### 7.1.2. Key Parameters of the `torch.nn.RNN` Module
+To instantiate an RNN layer in PyTorch, we must specify key dimensions and architectural settings:
+1. **`input_size`**: The number of expected features in the input vector $\overrightarrow{x}_t$ (e.g., the dimensionality of our word embedding, $d$).
+2. **`hidden_size`**: The number of features in the hidden state vector $\overrightarrow{h}_t$ (the representation space, $d_h$).
+3. **`num_layers`**: The number of recurrent layers stacked on top of each other (defaults to $1$).
+4. **`nonlinearity`**: The activation function $g$ to apply, which can be set to either `'tanh'` (default) or `'relu'`.
+5. **`bias`**: A boolean flag (`True` or `False`) to determine whether bias vectors $\overrightarrow{b}\_{ih}$ and $\overrightarrow{b}\_{hh}$ should be added.
+
+### 7.2. Implementing the Sentence Embedding Example
+To solidify our understanding of PyTorch state management, we implement the sequential `"hello"` trace we solved manually in Section 1.4.
+
+#### 7.2.1. Defining Helper Functions
+We define two utility functions to inspect our neural network's parameter footprint and weight configurations:
+
+1. **Parameter Counting (`count_parameters`)**:
+This function calculates the total number of trainable (active gradient) parameters in our model by summing the element count of each tensor:
+```python
+def count_parameters(model):
+    return sum(p.numel() for p in model.parameters() if p.requires_grad)
+```
+
+2. **Parameter Printing (`print_parameters`)**:
+This function loops over our model's named parameter tensors and prints their labels, active data values, and associated gradients:
+```python
+def print_parameters(model):
+    for name, param in model.named_parameters():
+        print(f"Name: {name}")
+        print(f"Data: {param.data}")
+        print(f"Grad: {param.grad}")
+```
+
+#### 7.2.2. Instantiating the Toy RNN
+Using the parameters from our standard toy example ($d = 3$ and $d_h = 1$), we instantiate the model without bias vectors and with a ReLU activation function:
+```python
+import torch
+import torch.nn as nn
+
+# Initialize our toy model
+rnn = nn.RNN(input_size=3, hidden_size=1, nonlinearity='relu', bias=False, num_layers=1)
+```
+
+If we count the parameters of this model using `count_parameters(rnn)`, PyTorch returns **$4$**.
+
+##### Intuition for the Parameter Count
+Since `bias=False`, the only trainable parameters in our model are the two weight matrices:
+1. **`weight_ih_l0` (Input-to-Hidden)**: Projects the 3D input vector $\overrightarrow{x}_t \in \mathbb{R}^{3 \times 1}$ to a 1D hidden space. It has shape $(1, 3)$, contributing **$3$ parameters**.
+2. **`weight_hh_l0` (Hidden-to-Hidden)**: Transitions the 1D hidden state $\overrightarrow{h}_{t-1} \in \mathbb{R}^{1 \times 1}$ to the next 1D hidden state. It has shape $(1, 1)$, contributing **$1$ parameter**.
+
+$$\text{Total Parameters} = 3 + 1 = \mathbf{4}$$
+
+#### 7.2.3. Loading Our Manual Weights
+To mirror our analytical calculations, we manually copy the values of $W_x$ and $W_h$ into our PyTorch model:
+```python
+# Set weight matrices to match our manual trace
+with torch.no_grad():
+    rnn.weight_ih_l0.copy_(torch.tensor([[1.0, 5.0, 3.0]]))
+    rnn.weight_hh_l0.copy_(torch.tensor([[7.0]]))
+```
+
+#### 7.2.4. Sequential Input Feed & Verification
+Following NLP conventions, we structure our input sequence tensors to account for batch size and sequence length. In PyTorch, the standard input shape for RNNs is:
+$$\text{Shape} = (\text{Sequence Length}, \text{Batch Size}, \text{Input Size})$$
+
+Since we are processing a single sequence (batch size = $1$), we define our token embedding vectors as follows:
+```python
+# Embedding vectors for start token, word, and end token
+x1 = torch.tensor([[[3.0, 2.0, 1.0]]])  # emb(<s>)
+x2 = torch.tensor([[[1.0, 1.0, 3.0]]])  # emb("hello")
+x3 = torch.tensor([[[2.0, 1.0, 1.0]]])  # emb(</s>)
+
+# Initial hidden state h0
+h0 = torch.tensor([[[1.0]]])
+```
+
+We now feed these inputs into the RNN step-by-step, passing the resulting hidden state forward to verify our hand-written derivations:
+
+```python
+# Step 1: Process start-of-sequence token <s>
+out1, h1 = rnn(x1, h0)
+print(f"h1 Output: {h1.item()}")  # Expected: 23.0
+
+# Step 2: Process word token "hello"
+out2, h2 = rnn(x2, h1)
+print(f"h2 Output: {h2.item()}")  # Expected: 176.0
+
+# Step 3: Process end-of-sequence token </s>
+out3, h3 = rnn(x3, h2)
+print(f"h3 Output: {h3.item()}")  # Expected: 1242.0
+```
+
+The calculated hidden states perfectly match our sequential trace:
+- $\overrightarrow{h}_1 = [23.0]$
+- $\overrightarrow{h}_2 = [176.0]$
+- $\overrightarrow{h}_3 = [1242.0]$
+
+This confirms that PyTorch's forward pass implements the exact recurrent linear algebra we calculated analytically!
+
+### 7.3. PyTorch LSTM Class (`torch.nn.LSTM`) Deep Dive
+To implement a Long Short-Term Memory network, PyTorch provides the `torch.nn.LSTM` class. While the constructor arguments (such as `input_size` and `hidden_size`) are identical to those of the vanilla RNN, the underlying LSTM cell scales differently in complexity and parameter count due to its gating architecture.
+
+#### 7.3.1. Instantiating and Comparing Parameter Footprints
+We initialize an LSTM model with the same dimensions as our toy RNN to compare their parameter sizes directly:
+```python
+# Initialize an LSTM with matching dimensions
+lstm = nn.LSTM(input_size=3, hidden_size=1, bias=False, num_layers=1)
+```
+
+Running `count_parameters(lstm)` returns **$16$** parameters, whereas the vanilla RNN only had **$4$**.
+
+##### Why is the LSTM Parameter Count 4x Larger?
+As we discussed in Section 4, the LSTM has **four gating pathways** (Forget, Input, Candidate, Output). Each path requires its own set of input projection and recurrent transition weight matrices:
+
+$$
+\begin{alignat*}{4}
+&&\text{Parameters per Gate} &= (\text{Input Weight Matrix}) + (\text{Recurrent Weight Matrix}) && \\
+&&&= (d_h \times d) + (d_h \times d_h) && \\
+&&&= (1 \times 3) + (1 \times 1) && \\
+&&&= 3 + 1 = 4 && \\
+&&\text{Total Parameters} &= 4 \text{ Gates} \times 4 \text{ Parameters/Gate} = \mathbf{16} && \text{LSTM parameters}
+\end{alignat*}
+$$
+
+This direct comparison highlights that the LSTM's superior performance and long-term memory capacity come at the cost of a **four-times larger memory and parameter footprint**!
+
+### 7.4. Understanding PyTorch's NN Building Paradigm
+For a computer scientist entering Deep Learning, structuring a neural network in PyTorch follows a clean, object-oriented design pattern. To build a custom sequential classifier, you construct a class inheriting from `torch.nn.Module`.
+
+#### 7.4.1. The Standard Class Template
+A complete neural network class is structured with two essential methods:
+
+1. **`__init__(self, ...)` (The Layer Constructor)**:
+   In this block, you define the network's layers, modules, and parameters (e.g., embedding tables, RNN layers, and linear projection weights). This allocates the trainable weight tensors and initializes their configurations.
+2. **`forward(self, x, ...)` (The Data Flow Block)**:
+   In this block, you define the sequence of calculations that convert an incoming batch of inputs `x` into output predictions. PyTorch automatically keeps track of these operations on its **autograd graph**, enabling seamless derivative calculation during backpropagation.
+
+```python
+class CustomRNNClassifier(nn.Module):
+    def __init__(self, vocab_size, embedding_dim, hidden_dim, output_dim):
+        super(CustomRNNClassifier, self).__init__()
+        # 1. Embedding Layer: Map word indices to dense vectors
+        self.embedding = nn.Embedding(vocab_size, embedding_dim)
+        
+        # 2. Recurrent Layer: Process word vector sequences
+        self.rnn = nn.RNN(input_size=embedding_dim, hidden_size=hidden_dim, num_layers=1, bias=True)
+        
+        # 3. Output Layer: Project final hidden state to label classes
+        self.fc = nn.Linear(hidden_dim, output_dim)
+        
+    def forward(self, text, h0=None):
+        # text shape: (seq_len, batch_size)
+        embedded = self.embedding(text)  # Shape: (seq_len, batch_size, embedding_dim)
+        
+        # Process the sequence through our RNN
+        output, hn = self.rnn(embedded, h0)
+        # hn shape: (1, batch_size, hidden_dim) - the final sentence embedding
+        
+        # Project final step's hidden state to classification labels
+        predictions = self.fc(hn.squeeze(0))  # Shape: (batch_size, output_dim)
+        return predictions
+```
+
+Through this elegant paradigm, PyTorch manages the underlying linear algebra and backpropagation routines under-the-hood, letting you focus on the logical flow of natural language features!
