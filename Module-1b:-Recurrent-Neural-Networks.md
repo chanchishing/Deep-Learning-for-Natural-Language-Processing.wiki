@@ -496,32 +496,80 @@ The primary structural difference between an LSTM and a GRU is that **the GRU ha
 #### 4.4.2. Gate Mechanics & Mathematical Equations
 At each time step $t$, given the input embedding $\overrightarrow{x}_t \in \mathbb{R}^{d}$ and the previous hidden state $\overrightarrow{h}_{t-1} \in \mathbb{R}^{d_h}$, the GRU performs the following operations:
 
+```mermaid
+graph TD
+    classDef state fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
+    classDef input fill:#e8f5e9,stroke:#388e3c,stroke-width:2px;
+    classDef gate fill:#fff9c4,stroke:#fbc02d,stroke-width:2px;
+    classDef op fill:#ffffff,stroke:#757575,stroke-dasharray: 5 5;
+
+    %% Input Nodes
+    x_t["Current Input Vector <br> (x_t)"]:::input
+    h_prev["Previous Hidden State <br> (h_{t-1})"]:::state
+
+    %% Input Routing to Gates and Operations
+    x_t --> r_gate
+    x_t --> z_gate
+    x_t --> h_cand
+
+    h_prev --> r_gate
+    h_prev --> z_gate
+    h_prev --> reset_mult
+    h_prev --> complement_mult
+
+    %% Gating Subgraph
+    subgraph GRU_Gates ["Gating Mechanisms (6 Weight Matrices)"]
+        r_gate["Reset Gate (r_t) <br> σ(W_r x_t + U_r h_{t-1} + b_r)"]:::gate
+        z_gate["Update Gate (z_t) <br> σ(W_z x_t + U_z h_{t-1} + b_z)"]:::gate
+    end
+
+    %% Reset gating operation
+    r_gate --> reset_mult["Element-wise <br> Multiplication (⊙)"]:::op
+    reset_mult --> h_cand["Candidate Hidden State (h̃_t) <br> tanh(W_h x_t + U_h (r_t ⊙ h_{t-1}) + b_h)"]:::gate
+
+    %% Interpolation calculations
+    z_gate --> complement_op["Complement <br> (1 - z_t)"]:::op
+    complement_op --> complement_mult["Element-wise <br> Multiplication (⊙)"]:::op
+    
+    z_gate --> cand_mult["Element-wise <br> Multiplication (⊙)"]:::op
+    h_cand --> cand_mult
+
+    complement_mult --> state_add["Element-wise <br> Addition (+) <br> 'Linear Interpolation'"]:::op
+    cand_mult --> state_add
+
+    %% Final Output Nodes
+    state_add --> h_curr["Updated Hidden State <br> (h_t)"]:::state
+```
+
 ##### 1. The Reset Gate ($\overrightarrow{r}_t$)
 Determines how much of the past hidden state $\overrightarrow{h}_{t-1}$ is relevant to calculating the immediate new candidate state.
+
 $$\overrightarrow{r}_t = \sigma(W_r \overrightarrow{x}_t + U_r \overrightarrow{h}_{t-1} + \overrightarrow{b}_r)$$
 
 ##### 2. The Update Gate ($\overrightarrow{z}_t$)
-*(Note: In your lecture's automated transcripts, this is heard as "CT", but mathematically it is written as $\overrightarrow{z}_t$).*
 Acts as a master interpolation slider, deciding how much of the old state $\overrightarrow{h}_{t-1}$ to **keep** versus how much of the proposed new candidate to **overwrite**.
+
 $$\overrightarrow{z}_t = \sigma(W_z \overrightarrow{x}_t + U_z \overrightarrow{h}_{t-1} + \overrightarrow{b}_z)$$
 
 ##### 3. The Candidate Hidden State ($\overrightarrow{\tilde{h}}_t$)
 Computes the proposed new content. Unlike standard RNNs, we use the reset gate $\overrightarrow{r}_t$ to dynamically mask (or "reset") the historical memory before performing the transformation:
+
 $$\overrightarrow{\tilde{h}}_t = \tanh(W_{\tilde{h}} \overrightarrow{x}_t + U_{\tilde{h}} (\overrightarrow{r}_t \odot \overrightarrow{h}_{t-1}) + \overrightarrow{b}_h)$$
 
 ##### 4. The Final Hidden State ($\overrightarrow{h}_t$)
 Instead of using separate gates to add/remove elements independently, the GRU performs a **linear interpolation** (weighted swap) directly between the past state and the candidate state using the update gate $\overrightarrow{z}_t$:
+
 $$\overrightarrow{h}_t = (1 - \overrightarrow{z}_t) \odot \overrightarrow{h}_{t-1} + \overrightarrow{z}_t \odot \overrightarrow{\tilde{h}}_t$$
 
-- **CS Intuition**: Think of this as a complementary filter:
+- **Intuition**: Think of this as a complementary filter:
   - If $\overrightarrow{z}_t \approx \overrightarrow{0}$ (close to 0), then $(1 - \overrightarrow{z}_t) \approx \overrightarrow{1}$ and the update term becomes zero. The formula collapses to:
-    $$\overrightarrow{h}_t \approx \overrightarrow{h}_{t-1}$$
+
+    $$\overrightarrow{h}_t \approx \overrightarrow{h}\_{t-1}$$
+
     The network **perfectly preserves** its memory, bypassing any non-linear transformations. This copy-paste behavior lets early contexts flow safely across hundreds of tokens!
   - If $\overrightarrow{z}_t \approx \overrightarrow{1}$ (close to 1), the formula collapses to:
     $$\overrightarrow{h}_t \approx \overrightarrow{\tilde{h}}_t$$
     The network **completely overwrites** its memory with the new input candidate, forgetting outdated context instantly.
-
----
 
 ### 4.5. Empirical Evaluation & Comparative Trade-offs
 When choosing which architecture to deploy for an NLP task, we analyze their empirical performance and parameter trade-offs.
