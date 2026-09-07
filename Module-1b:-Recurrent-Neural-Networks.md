@@ -62,6 +62,7 @@ $$\overrightarrow{y} = \text{Softmax}(W_y \overrightarrow{h}_T + \overrightarrow
 ### 1.4. Step-by-Step Manual Trace (Toy Example)
 To understand the precise arithmetic running inside an RNN, we trace the calculations for a one-word sentence: `"hello"`. 
 Following common NLP preprocessing, we wrap the sentence with start-of-sequence ($\langle s \rangle$) and end-of-sequence ($\langle /s \rangle$) tokens to mark sequence boundaries. This results in three sequential inputs:
+
 $$\overrightarrow{x}_1 = \text{emb}(\langle s \rangle), \quad \overrightarrow{x}_2 = \text{emb}(\text{"hello"}), \quad \overrightarrow{x}_3 = \text{emb}(\langle /s \rangle)$$
 
 #### 1.4.1. Network Parameters & Setup
@@ -69,19 +70,37 @@ We define a toy RNN with an input dimension $d = 3$ and a hidden dimension $d_h 
 
 The given parameters and embeddings are:
 - **Input Embeddings**:
-$$\text{emb}(\text{"hello"}) = \begin{bmatrix} 1 \\ 1 \\ 3 \end{bmatrix}, \quad \text{emb}(\langle s \rangle) = \begin{bmatrix} 3 \\ 2 \\ 1 \end{bmatrix}, \quad \text{emb}(\langle /s \rangle) = \begin{bmatrix} 2 \\ 1 \\ 1 \end{bmatrix}$$
+
+$$\text{emb}(\text{"hello"}) = \begin{bmatrix} 1 \\
+                                               1 \\
+                                               3
+                               \end{bmatrix}, \quad \text{emb}(\langle s \rangle) = \begin{bmatrix} 3 \\
+                                                                                                    2 \\
+                                                                                                    1 
+                                                                                    \end{bmatrix}, \quad \text{emb}(\langle /s \rangle) = \begin{bmatrix} 
+2 \\
+1 \\
+1 \end{bmatrix}$$
+
 - **Initial Hidden State**:
+
 $$\overrightarrow{h}_0 = \begin{bmatrix} 1 \end{bmatrix}$$
+
 - **Weight Matrices**:
-$$W_x = \begin{bmatrix} 1 & 5 & 3 \end{bmatrix}, \quad W_h = \begin{bmatrix} 7 \end{bmatrix}$$
+
+$$W_x = \begin{bmatrix} 1 & 5 & 3 
+        \end{bmatrix}, \quad W_h = \begin{bmatrix} 7 \end{bmatrix}$$
 
 #### 1.4.2. Sequential Trace Calculations
 
 ##### Step 1: Processing the Start-of-Sequence Token ($\langle s \rangle$)
 We compute the first hidden state $\overrightarrow{h}_1$ using the input $\overrightarrow{x}_1 = \text{emb}(\langle s \rangle)$ and the initial state $\overrightarrow{h}_0$:
+
 $$\begin{alignat*}{4}
 &&\overrightarrow{h}_1 &= \text{ReLU}\left(W_h \overrightarrow{h}_0 + W_x \text{emb}(\langle s \rangle)\right) && \text{Recurrence update equation} \\
-&&&= \text{ReLU}\left( \begin{bmatrix} 7 \end{bmatrix} \begin{bmatrix} 1 \end{bmatrix} + \begin{bmatrix} 1 & 5 & 3 \end{bmatrix} \begin{bmatrix} 3 \\ 2 \\ 1 \end{bmatrix} \right) && \text{Substitute parameter values} \\
+&&&= \text{ReLU}\left( \begin{bmatrix} 7 \end{bmatrix} \begin{bmatrix} 1 \end{bmatrix} + \begin{bmatrix} 1 & 5 & 3 \end{bmatrix} \begin{bmatrix} 3 \\
+                2 \\
+                1 \end{bmatrix} \right) && \text{Substitute parameter values} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 7 \end{bmatrix} + \begin{bmatrix} 1 \cdot 3 + 5 \cdot 2 + 3 \cdot 1 \end{bmatrix} \right) && \text{Perform matrix multiplication} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 7 \end{bmatrix} + \begin{bmatrix} 3 + 10 + 3 \end{bmatrix} \right) && \text{Sum vector products} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 7 \end{bmatrix} + \begin{bmatrix} 16 \end{bmatrix} \right) && \text{Simplify terms} \\
@@ -91,9 +110,12 @@ $$\begin{alignat*}{4}
 
 ##### Step 2: Processing the Word Token (`"hello"`)
 Next, we feed the calculated hidden state $\overrightarrow{h}_1 =$ and the current token embedding $\overrightarrow{x}_2 = \text{emb}(\text{"hello"})$ into the recurrence formula to obtain $\overrightarrow{h}_2$:
+
 $$\begin{alignat*}{4}
 &&\overrightarrow{h}_2 &= \text{ReLU}\left(W_h \overrightarrow{h}_1 + W_x \text{emb}(\text{"hello"})\right) && \text{Recurrence update equation} \\
-&&&= \text{ReLU}\left( \begin{bmatrix} 7 \end{bmatrix} \begin{bmatrix} 23 \end{bmatrix} + \begin{bmatrix} 1 & 5 & 3 \end{bmatrix} \begin{bmatrix} 1 \\ 1 \\ 3 \end{bmatrix} \right) && \text{Substitute parameter values} \\
+&&&= \text{ReLU}\left( \begin{bmatrix} 7 \end{bmatrix} \begin{bmatrix} 23 \end{bmatrix} + \begin{bmatrix} 1 & 5 & 3 \end{bmatrix} \begin{bmatrix} 1 \\
+                1 \\
+                3 \end{bmatrix} \right) && \text{Substitute parameter values} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 161 \end{bmatrix} + \begin{bmatrix} 1 \cdot 1 + 5 \cdot 1 + 3 \cdot 3 \end{bmatrix} \right) && \text{Perform matrix multiplication} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 161 \end{bmatrix} + \begin{bmatrix} 1 + 5 + 9 \end{bmatrix} \right) && \text{Sum vector products} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 161 \end{bmatrix} + \begin{bmatrix} 15 \end{bmatrix} \right) && \text{Simplify terms} \\
@@ -103,9 +125,12 @@ $$\begin{alignat*}{4}
 
 ##### Step 3: Processing the End-of-Sequence Token ($\langle /s \rangle$)
 Finally, we compute the final hidden state $\overrightarrow{h}_3$ using the previous hidden state $\overrightarrow{h}_2 =$ and the end-of-sequence token embedding $\overrightarrow{x}_3 = \text{emb}(\langle /s \rangle)$:
+
 $$\begin{alignat*}{4}
 &&\overrightarrow{h}_3 &= \text{ReLU}\left(W_h \overrightarrow{h}_2 + W_x \text{emb}(\langle /s \rangle)\right) && \text{Recurrence update equation} \\
-&&&= \text{ReLU}\left( \begin{bmatrix} 7 \end{bmatrix} \begin{bmatrix} 176 \end{bmatrix} + \begin{bmatrix} 1 & 5 & 3 \end{bmatrix} \begin{bmatrix} 2 \\ 1 \\ 1 \end{bmatrix} \right) && \text{Substitute parameter values} \\
+&&&= \text{ReLU}\left( \begin{bmatrix} 7 \end{bmatrix} \begin{bmatrix} 176 \end{bmatrix} + \begin{bmatrix} 1 & 5 & 3 \end{bmatrix} \begin{bmatrix} 2 \\
+                1 \\
+                1 \end{bmatrix} \right) && \text{Substitute parameter values} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 1232 \end{bmatrix} + \begin{bmatrix} 1 \cdot 2 + 5 \cdot 1 + 3 \cdot 1 \end{bmatrix} \right) && \text{Perform matrix multiplication} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 1232 \end{bmatrix} + \begin{bmatrix} 2 + 5 + 3 \end{bmatrix} \right) && \text{Sum vector products} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 1232 \end{bmatrix} + \begin{bmatrix} 10 \end{bmatrix} \right) && \text{Simplify terms} \\
@@ -113,4 +138,3 @@ $$\begin{alignat*}{4}
 &&&= \begin{bmatrix} 1242 \end{bmatrix} && \because 1242 > 0 \implies \text{ReLU}(1242) = 1242
 \end{alignat*}$$
 
-Our final sentence embedding for the input sequence is $\overrightarrow{h}_3 = \begin{bmatrix} 1242 \end{bmatrix}$. This matches the exact value calculated computationally by PyTorch's forward pass.
