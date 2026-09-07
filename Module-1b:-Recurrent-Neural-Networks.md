@@ -693,3 +693,90 @@ $$\overrightarrow{y}_t = \text{Softmax}\left(W_y \overrightarrow{h}\_{t^{\text{m
 
   **(where $C$ is the number of target classes, such as the number of Part-of-Speech tags).**
 
+## 6: Hierarchical Recurrent Neural Networks
+
+### 6.1. Motivation for Sub-Word & Character-level Representations
+In standard Recurrent Neural Network models (as discussed in Sections 1, 2, and 5), the input at each sequential time step is typically a fixed **word embedding**. This word-level paradigm assumes that each word in our vocabulary is an independent, atomic unit with its own distinct representation in high-dimensional space. 
+
+However, this assumption introduces severe limitations in capturing structural, grammatical, and semantic relationships embedded *within* the spelling of the words themselves. By treating words as atomic units, the model completely discards fine-grained character information.
+
+#### 6.1.1. Morphological Cues and Sub-Word Semantics
+In natural language, words frequently share morphological roots, prefixes, and suffixes that convey shared meaning. Capturing these sub-word structures is essential for robust language understanding:
+
+##### 1. Word Prefix Similarities
+Consider the words *bidirectional* and *bilingual*. Semantically, their overall dictionary meanings are not close. Consequently, standard word-level models train their corresponding word embeddings to be distant in vector space. 
+- **The Sub-Word Link**: Both words share the prefix **"bi-"**, indicating something related to the number *two* (e.g., a bidirectional network processes in two directions; a bilingual person speaks two languages). 
+- Other examples include *bipartite* and *bipolarization*. 
+- *(Note: There are exceptional cases where prefixes do not match semantics, such as "bison," which stems from Latin meaning "wild ox" rather than representing "two". However, capturing prefixes allows the network to learn strong semantic prior systems).*
+
+##### 2. Suffixes as Part-of-Speech Signals
+Sub-word patterns are highly indicative of grammatical roles. In tasks like **Part-of-Speech (POS) Tagging**, analyzing suffixes provides a direct signal for classifying words, especially out-of-vocabulary or rare words:
+- **Noun Suffixes**: Words ending in the suffix **"-er"** (e.g., *employer*, *runner*, *worker*) or the suffix **"-ness"** (e.g., *happiness*, *sadness*, *richness*) are highly likely to be classified as nouns.
+- **Adjective Suffixes**: Words ending in the suffix **"-ful"** (e.g., *helpful*, *joyful*, *cheerful*) are strongly flagged as adjectives.
+
+To leverage this rich morphological structure and prevent the model from ignoring valuable internal orthographic clues, we need an architecture that integrates character-level patterns with word-level semantics.
+
+### 6.2. Hierarchical RNN Architecture
+A **Hierarchical Recurrent Neural Network** resolves these challenges by processing text at two distinct levels of granularity using a nested, dual-layer design: a low-level **Character RNN** nested beneath a high-level **Word RNN**.
+
+This architectural framework was famously detailed in the 2016 paper, *"Multilingual Part-of-Speech Tagging with Bidirectional Long Short-Term Memory Models and Auxiliary Loss"* by Plank et al..
+
+```
+                  +-----------------------------------+
+                  |      Word-level Sequence RNN       |  <-- Computes context-aware sentence-level outputs
+                  +-----------------------------------+
+                                    ^
+                                    | [Word Representations]
+                                    |
+                    +-------------------------------+
+                    |  Concatenation of Vectors (⊕)  |
+                    +-------------------------------+
+                                 ^     ^
+                    +------------+     +------------+
+                    |                               |
+          [Word Embeddings]               [Character RNN Output]
+                  |                                 |
+         +-----------------+              +-------------------+
+         | Word Vocabulary |              | Character-level   |  <-- Processes spelling of individual words
+         +-----------------+              | Bidirectional RNN |
+                                          +-------------------+
+```
+
+#### 6.2.1. The Character-Level Bidirectional RNN Layer
+For each word in the input sequence, the hierarchical model first processes its constituent characters step-by-step. Let a word $W$ consist of characters $c_1, c_2, \dots, c_M$. To model the spelling context completely, we apply a **Bidirectional Character RNN**:
+
+##### 1. Forward Character Pass
+Processes the characters sequentially from left to right, starting with a special start-of-word token ($\langle w \rangle$) and ending with an end-of-word token ($\langle /w \rangle$):
+
+$$\overrightarrow{h}\_{{m}^{\text{char}}} = g\left(W\_{h^{\text{char}}} \overrightarrow{h}\_{{m-1}^{\text{char}}} + W\_{c^{\text{char}}} \overrightarrow{e}(c_m)\right)$$
+
+Where $\overrightarrow{e}(c_m)$ represents the character embedding of character $c_m$. The final hidden state of this pass, $\overrightarrow{h}\_{{M}^{\text{char}}}$, summarizes the word's prefix and sequential spelling from the beginning.
+
+##### 2. Backward Character Pass
+Simultaneously processes the characters in the opposite direction, from the end-of-word to the start-of-word:
+
+$$\overleftarrow{h}\_{{m}^{\text{char}}} = g\left(U\_{h^{\text{char}}} \overleftarrow{h}\_{{m+1}^{\text{char}}} + U\_{c^{\text{char}}} \overrightarrow{e}(c_m)\right)$$
+
+The final hidden state of this backward pass, $\overleftarrow{h}\_{{1}^{\text{char}}}$, captures spelling features from the end of the word, which is especially powerful for capturing suffixes like *"-ness"*, *"-er"*, or *"-ful"*.
+
+### 6.3. Information Fusion Paradigm
+Once both character-level passes are complete, the character hidden states are fused with the traditional word embedding to construct a hybrid, multi-layered representation of the word.
+
+#### 6.3.1. Vector Concatenation Formula
+Let $\overrightarrow{w} \in \mathbb{R}^{d_{\text{word}}}$ represent the standard word embedding looked up from the token vocabulary. The complete representation of the word, $\overrightarrow{x}^{\text{hybrid}} \in \mathbb{R}^{d_{\text{word}} + 2d_{\text{char}}}$, is computed by concatenating the word embedding with the final hidden states of both character-level RNN passes:
+
+$$\overrightarrow{x}^{\text{hybrid}} = \overrightarrow{w} \oplus \overrightarrow{h}\_{{M}^{\text{char}}} \oplus \overleftarrow{h}\_{{1}^{\text{char}}}$$
+
+Where:
+- $\oplus$ represents the vector concatenation operator.
+- $\overrightarrow{h}\_{{M}^{\text{char}}}$ is the final hidden state of the forward character pass (located at the end of the word).
+- $\overleftarrow{h}\_{{1}^{\text{char}}}$ is the final hidden state of the backward character pass (located at the beginning of the word).
+
+#### 6.3.2. Processing at the Word-Level Sequence Layer
+This hybrid vector $\overrightarrow{x}^{\text{hybrid}}$ is subsequently fed as the input at time step $t$ into the high-level **Word-level RNN** (which is typically a bidirectional LSTM). 
+
+This high-level network processes the sequential words of the sentence (e.g., *"the cat sat on the mat"*). The outputs are then mapped directly to a classification layer (such as a Softmax classifier) to yield the final probability distribution over Part-of-Speech tags:
+
+$$\overrightarrow{y}_t = \text{Softmax}\left(W_y \overrightarrow{h}_t^{\text{word}} + \overrightarrow{b}_y\right)$$
+
+Through this hierarchical combination, the final classification layer makes its POS-tag prediction using both broad sequential word context and local sub-word spelling features, resulting in a significantly more robust and accurate NLP tagger.
