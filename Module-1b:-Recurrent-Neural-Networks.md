@@ -315,7 +315,7 @@ As a computer scientist, you can think of the linear terms in this recurrence re
 
 The vector addition $\left(W_h \overrightarrow{h}_{t-1} + W_x \overrightarrow{x}_t\right)$ is a **linear superposition** of the past and the present. The non-linear activation function $g$ is crucial; without it, the network would collapse into a single giant linear transformation over time, destroying its ability to represent complex hierarchical structures like natural language syntax.
 
-## Section 4: Long Short-Term Memory (LSTM) & Gated Recurrent Units (GRU)
+## 4: Long Short-Term Memory (LSTM) & Gated Recurrent Units (GRU)
 
 ### 4.1. Structural Shortcomings of Vanilla RNNs
 Although Vanilla Recurrent Neural Networks (discussed in Section 1 and 2) are theoretically capable of processing arbitrary-length sequences, they suffer from severe mathematical and practical limitations when trained on real-world natural language. 
@@ -589,3 +589,107 @@ In empirical evaluations conducted by the authors of the GRU paper (evaluating s
 1. **Gated Models Outperform Vanilla RNNs**: In all sequence tasks, the gated structures (GRU and LSTM) vastly outperform Vanilla RNNs because they successfully solve vanishing gradient issues and retain long-term patterns.
 2. **Comparable Performance**: There is **no clear universal winner** between the LSTM and GRU. Their performance benchmarks are extremely close on most NLP datasets.
 3. **Parameter Efficiency**: Because the GRU only uses two gates (and lacks a cell state), it requires **fewer parameter matrices** compared to the LSTM. For hidden dimension $d_h$ and input dimension $d$, a GRU has approximately $3 \times (d_h^2 + d_h \cdot d)$ weights, whereas an LSTM has $4 \times (d_h^2 + d_h \cdot d)$ weights. This makes the GRU computationally faster to train and less prone to overfitting on smaller datasets.
+
+## 5: Bidirectional Recurrent Neural Networks (BiRNNs)
+
+### 5.1. Limitations of Unidirectional Processing
+Standard Recurrent Neural Networks (including LSTMs and GRUs) discussed in previous sections are **unidirectional**—they process text sequentially from left to right. While effective, this unidirectional flow imposes two critical limitations when applied to complex Natural Language Processing tasks.
+
+#### 5.1.1. Information Decay and Recency Bias
+In a unidirectional RNN, the final sentence embedding is represented by the hidden state vector at the very last time step $T$ ($\overrightarrow{h}_T$), which corresponds to processing the final token (or the end-of-sequence token $\langle /s \rangle$). This structural design introduces a severe **recency bias**. 
+
+Because information must be propagated through a chain of recurrent transitions, details from the beginning of the sequence are subjected to continuous transformations and exponential decay. By the time the network reaches the final hidden state $\overrightarrow{h}_T$, the influence of the initial tokens has significantly diminished. This is true even for gated architectures like LSTMs and GRUs; although they contain memory cells and gates to mitigate vanishing gradients, they still suffer from information loss over very long sequences.
+
+Consider this sentence from Barack Obama's Wikipedia page:
+> *"As president, Obama's first term actions addressed the 2007 to 2008 financial crisis, and included a major stimulus package to guide the economy in recovering from the Great Recession, a partial extension of George W. Bush's tax cuts, legislation to reform healthcare, a major financial regulation reform bill, and the end of a major US military presence in Iraq."*
+
+In this long sequence, the opening words like *"As president"* are processed at $t=1, 2$. By the time the unidirectional RNN reaches the final period at $t=T$, those crucial starting tokens were processed dozens of steps prior. Consequently, their semantic contribution to the final sentence embedding $\overrightarrow{h}_T$ is heavily diluted.
+
+#### 5.1.2. The Lack of Future Context (Look-Ahead Barrier)
+For **sequence labelling** tasks (such as Part-of-Speech tagging or Named Entity Recognition), deciding the correct label for a token at step $t$ often requires understanding both what came before *and* what comes after. 
+
+In a unidirectional RNN, the hidden state at step $t$ ($\overrightarrow{h}_t$ ) is computed strictly as a function of the history up to that point ($x_1, \dots, x_t$). The network has **zero access to future context** ($x_{t+1}, \dots, x_T$). This ignoring of downstream information is highly suboptimal for accurate token classification.
+
+For example, consider the word *"left"* in these two contexts:
+1. *"He left the room."* (Verb)
+2. *"Turn left at the next light."* (Adverb/Noun)
+
+To correctly tag *"left"* at step $t$, a unidirectional model must rely solely on preceding tokens. However, the true disambiguating context lies in the future tokens (*"the room"* vs. *"at the next"*). A unidirectional network is mathematically blind to these upcoming words at the moment it processes *"left"*.
+
+### 5.2. Architecture of Bidirectional RNNs
+Bidirectional Recurrent Neural Networks (BiRNNs) solve both limitations by processing the input sequence in **both directions simultaneously** using two separate, independent hidden recurrent layers:
+1. **The Forward RNN ($\overrightarrow{\text{RNN}}$)**: Processes the sequence from left to right (from $t = 1$ to $t = T$).
+2. **The Backward RNN ($\overleftarrow{\text{RNN}}$)**: Processes the sequence from right to left (from $t = T$ to $t = 1$).
+
+#### 5.2.1. Mathematical Formulations of Dual Passes
+Let $\overrightarrow{x}_1, \overrightarrow{x}_2, \dots, \overrightarrow{x}_T$ represent the sequence of input word embeddings. At each time step $t$, the forward and backward hidden states are computed independently:
+
+**Forward Pass (Left-to-Right)**:
+
+$$\overrightarrow{h}\_{t^{\rightarrow}} = g\left(W_h^{\rightarrow} \overrightarrow{h}\_{{t-1}^{\rightarrow}} + W_x^{\rightarrow} \overrightarrow{x}_t + \overrightarrow{b}\_{h^{\rightarrow}}\right)$$
+
+**Backward Pass (Right-to-Left)**:
+
+$$\overleftarrow{h}\_{t^{\leftarrow}} = g\left(W_h^{\leftarrow} \overleftarrow{h}\_{{t+1}^{\leftarrow}} + W_x^{\leftarrow} \overrightarrow{x}_t + \overrightarrow{b}_{h^{\leftarrow}}\right)$$
+
+Where:
+- $W_x^{\rightarrow}, W_x^{\leftarrow}$ are the input projection matrices for the forward and backward passes, respectively.
+- $W_h^{\rightarrow}, W_h^{\leftarrow}$ are the recurrent transition matrices.
+- $\overrightarrow{b}\_{h^{\rightarrow}}, \overrightarrow{b}\_{h^{\leftarrow}}$ are the bias vectors.
+- $\overrightarrow{h}\_{0^{\rightarrow}}$ is the initial forward hidden state, and $\overleftarrow{h}\_{{T+1}^{\leftarrow}}$ is the initial backward hidden state (typically initialized to zero vectors).
+
+- **Math Intuition (The Backward Recurrence)**: Notice the indexing of the recurrent term in the backward pass: $\overleftarrow{h}\_{{t+1}^{\leftarrow}}$. Because the backward RNN starts at the end of the sequence ($t=T$) and moves backward, its "previous state" relative to step $t$ is the future state at step $t+1$. In code, this corresponds to reversing the sequence array before running a standard forward recurrence, and then reversing the output states back to their original order:
+
+  ```python
+  # Backward Pass Execution
+  backward_sequence = sequence[::-1]
+  backward_states = []
+  h_backward = h_initial
+  for x in backward_sequence:
+      h_backward = update_function(x, h_backward, weights_backward)
+      backward_states.append(h_backward)
+  # Restore original chronological order (t=1 to t=T)
+  backward_states = backward_states[::-1]
+  ```
+
+### 5.3. Representation Merging via Concatenation
+To perform downstream NLP tasks, we must combine the forward context and backward context at each step. We achieve this by **concatenating** the forward and backward hidden vectors. 
+
+Let the concatenation of two vectors $\overrightarrow{u} \in \mathbb{R}^{A}$ and $\overrightarrow{v} \in \mathbb{R}^{B}$ be represented as $\left[ \overrightarrow{u} ; \overrightarrow{v} \right] \in \mathbb{R}^{A+B}$.
+
+#### 5.3.1. Concatenation for Sequence Classification (Sentence Embedding)
+To generate a single, comprehensive representation of the entire sentence (sentence embedding) that is balanced and free of recency bias, we concatenate the final states of both passes:
+- The final state of the forward RNN is $\overrightarrow{h}\_{T^{\rightarrow}}$, which summarizes the entire sentence from left to right.
+- The final state of the backward RNN is $\overleftarrow{h}\_{1^{\leftarrow}}$, which summarizes the entire sentence from right to left.
+
+We concatenate these two vectors to form our final sentence embedding $\overrightarrow{h}_{\text{sentence}}$:
+
+$$\overrightarrow{h}\_{\text{sentence}} = \left[ \overrightarrow{h}\_{T^{\rightarrow}} ; \overleftarrow{h}\_{1^{\leftarrow}} \right]$$
+
+- **Dimensional Verification**: If $\overrightarrow{h}\_{t^{\rightarrow}} \in \mathbb{R}^{d_h}$ and $\overleftarrow{h}\_{t^{\leftarrow}} \in \mathbb{R}^{d_h}$, the sentence embedding has the combined dimension:
+
+  $$\text{Shape}\left(\overrightarrow{h}_{\text{sentence}}\right) = 2d_h \times 1$$
+
+This combined vector $\overrightarrow{h}_{\text{sentence}}$ is then passed to a standard classification layer to compute the sequence label prediction:
+
+$$\overrightarrow{y} = \text{Softmax}\left(W_y \overrightarrow{h}_{\text{sentence}} + \overrightarrow{b}_y\right)$$
+
+#### 5.3.2. Concatenation for Sequence Labelling
+For sequence labelling tasks, we compute a merged representation $\overrightarrow{h}_t^{\text{merged}}$ at *every single time step* $t$:
+
+$$\overrightarrow{h}_\{t^{\text{merged}}} = \left[ \overrightarrow{h}\_{t^{\rightarrow}} ; \overleftarrow{h}\_{t^{\leftarrow}} \right]$$
+
+- **Why this solves the Future Context problem**: At step $t$, the merged vector $\overrightarrow{h}\_{t^{\text{merged}}}$ contains:
+  1. $\overrightarrow{h}\_{t^{\rightarrow}}$: A representation of all historical tokens from $1$ to $t$.
+  2. $\overleftarrow{h}\_{t^{\leftarrow}}$: A representation of all future tokens from $t$ to $T$.
+
+By concatenating these two representations, the network possesses full, symmetrical, global context surrounding the target token at step $t$. This merged vector is then passed to the step's classification layer:
+
+$$\overrightarrow{y}_t = \text{Softmax}\left(W_y \overrightarrow{h}\_{t^{\text{merged}}} + \overrightarrow{b}_y\right)$$
+
+- **Dimensional Verification**: If our forward and backward hidden states are $d_h$-dimensional, the output weight matrix $W_y$ must scale its input dimension accordingly:
+
+  $$\text{Dimension of } W_y = C \times 2d_h$$
+
+  **(where $C$ is the number of target classes, such as the number of Part-of-Speech tags).**
+
