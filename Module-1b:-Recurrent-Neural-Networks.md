@@ -314,3 +314,167 @@ As a computer scientist, you can think of the linear terms in this recurrence re
 2. **The Recurrent History Preservation ($W_h \overrightarrow{h}_{t-1}$)**: This acts as a transformation of memory. It takes the summary of everything the network has seen so far (stored in $\overrightarrow{h}_{t-1}$) and rotates/scales it in the hidden state space to prepare it for integration with the new token.
 
 The vector addition $\left(W_h \overrightarrow{h}_{t-1} + W_x \overrightarrow{x}_t\right)$ is a **linear superposition** of the past and the present. The non-linear activation function $g$ is crucial; without it, the network would collapse into a single giant linear transformation over time, destroying its ability to represent complex hierarchical structures like natural language syntax.
+
+## Section 4: Long Short-Term Memory (LSTM) & Gated Recurrent Units (GRU)
+
+### 4.1. Structural Shortcomings of Vanilla RNNs
+Although Vanilla Recurrent Neural Networks (discussed in Section 1 and 2) are theoretically capable of processing arbitrary-length sequences, they suffer from severe mathematical and practical limitations when trained on real-world natural language. 
+
+#### 4.1.1. The Vanishing and Exploding Gradient Problem
+The primary mathematical obstacle in training Vanilla RNNs is the **Vanishing and Exploding Gradient Problem**. During training, weights are updated using **Backpropagation Through Time (BPTT)**, which requires backpropagating error gradients across sequential time steps. 
+
+To calculate the gradient of the loss at time step $T$ with respect to the recurrent weight matrix $W_h$ at an early time step $t$, the chain rule dictates that we repeatedly multiply the transposed recurrent weight matrix $W_h^T$ interleaved with diagonal activation derivative matrices:
+
+
+$$\dfrac{\partial \overrightarrow{h}_T}{\partial \overrightarrow{h}_t} = \prod\limits_{k=t+1}^{T} \left( \text{diag}\left(g'(W_h \overrightarrow{h}_{k-1} + W_x \overrightarrow{x}_k)\right) \cdot W_h^T \right)$$
+
+This repeated matrix multiplication over long sequences has a drastic effect on the magnitude of the gradient:
+- **Vanishing Gradients ($||W_h|| < 1$)**: If the eigenvalues of the weight matrix are smaller than $1$, the gradient values shrink exponentially toward zero as they flow backward through time. When gradients vanish, parameters at early time steps receive virtually zero updates, meaning the network fails to learn dependencies from the beginning of the sequence.
+- **Exploding Gradients ($||W_h|| > 1$)**: If the eigenvalues of the weight matrix are larger than $1$, the gradients grow exponentially, causing parameter values to fluctuate wildly (overflow) and destabilizing the training process.
+
+#### 4.1.2. The Long-Term Dependency Bottleneck
+Because the hidden state $\overrightarrow{h}_t$ must be updated at every single time step using a non-linear squeeze activation function (like $\tanh$ or $\text{ReLU}$), early historical information is rapidly overwritten or diluted. This creates a **Long-Term Dependency Bottleneck**. At application time, the RNN's active "memory" decays exponentially, preventing the model from utilizing context seen at earlier stages of the input.
+
+Consider the language modeling task of predicting the next verb in the following sentence:
+> *"The flights that the airline was cancelling were full."*
+
+To output the plural verb *"were"*, a model must maintain a long-term grammatical dependency with the plural subject *"flights"*. 
+- For the singular subject-verb pair *"the airline was"*, the tokens are adjacent, making this dependency trivial for a Vanilla RNN to capture.
+- However, for *"The flights [subject] ... were [verb]"*, the clause *"that the airline was cancelling"* is nested in between. A Vanilla RNN's hidden state becomes dominated by the local context of the adjacent word *"cancelling"* (singular), leading it to get confused and predict the incorrect singular verb *"was"* instead of *"were"*.
+
+### 4.2. Mitigation Strategies
+To address these gradient and memory limitations, two key strategies are employed in Deep Learning for NLP:
+
+#### 4.2.1. Gradient Clipping (L2 Norm Normalization)
+To prevent **exploding gradients** from destabilizing optimization, we can apply a heuristic known as **Gradient Clipping**. If the L2 norm of the parameter gradient vector $\overrightarrow{g}$ exceeds a user-defined threshold $\tau$, we scale it back to have a norm of exactly $\tau$:
+
+$$\begin{alignat*}{4}
+&&\text{if } \lVert \overrightarrow{g}\rVert_2 \ge \tau \implies \overrightarrow{g} &\leftarrow \tau \dfrac{\overrightarrow{g}}{\lVert\overrightarrow{g}\rVert_2} && \text{L2 Norm Rescaling}
+\end{alignat*}$$
+
+This keeps the step size bounded, preventing catastrophic divergence, but it does **not** solve the vanishing gradient problem or help the model learn longer context.
+
+#### 4.2.2. Gated Architectures
+The complete solution to both vanishing gradients and memory decay is the introduction of **Gated Architectures**. Rather than applying a simple, forced non-linear activation at every step, gated models introduce specialized vectors called **gates** that dynamically control the flow of information. 
+
+The two most prominent gated architectures in NLP are:
+1. **Long Short-Term Memory (LSTM)**, proposed by Hochreiter & Schmidhuber in 1997.
+2. **Gated Recurrent Unit (GRU)**, proposed by Cho et al. in 2014.
+
+### 4.3. Long Short-Term Memory (LSTM)
+The LSTM solves the vanishing gradient problem by splitting the recurrence representation into two separate vectors: an external hidden state $\overrightarrow{h}_t \in \mathbb{R}^{d_h}$ and an internal **Memory Cell** $\overrightarrow{c}_t \in \mathbb{R}^{d_h}$.
+
+#### 4.3.1. The Cell State ($\overrightarrow{c}_t$) as an Information Highway
+- **Intuition**: Think of the memory cell $\overrightarrow{c}_t$ as a **conveyor belt** or linear data bus running straight down the input sequence. Information can travel along this belt virtually unaltered. 
+- Instead of forcing a non-linear overwrite at every step, the LSTM uses **gates** (which act like binary-like arrays of filters using the Sigmoid activation $\sigma(z) \in (0, 1)$) to decide how much data to erase from, or append to, this conveyor belt.
+
+```
+                  +-----------------------------------+
+                  |      Cell State Highway (c_t)     |
+                  +-----------------------------------+
+                    ^                               ^
+             (Forget Gate f_t)               (Input Gate i_t)
+             Decides what to                 Decides what to
+             erase from history              add from input
+```
+
+#### 4.3.2. Gate Mechanics & Mathematical Equations
+At each time step $t$, given the input embedding $\overrightarrow{x}_t \in \mathbb{R}^{d}$ and the previous hidden state $\overrightarrow{h}_{t-1} \in \mathbb{R}^{d_h}$, the LSTM calculates four separate vectors:
+
+##### 1. The Forget Gate ($\overrightarrow{f}_t$)
+Decides what percentage of the historical information stored in the cell state $\overrightarrow{c}_{t-1}$ should be discarded.
+$$\overrightarrow{f}_t = \sigma(W_f \overrightarrow{x}_t + U_f \overrightarrow{h}_{t-1} + \overrightarrow{b}_f)$$
+
+##### 2. The Input Gate ($\overrightarrow{i}_t$)
+Decides which dimensions of the new candidate state are worth writing into the cell state conveyor belt.
+$$\overrightarrow{i}_t = \sigma(W_i \overrightarrow{x}_t + U_i \overrightarrow{h}_{t-1} + \overrightarrow{b}_i)$$
+
+##### 3. The Candidate Cell State ($\overrightarrow{\tilde{c}}_t$)
+Calculates the raw, proposed new concepts to write into the cell state, using a $\tanh$ activation to scale values between $-1$ and $1$.
+$$\overrightarrow{\tilde{c}}_t = \tanh(W_c \overrightarrow{x}_t + U_c \overrightarrow{h}_{t-1} + \overrightarrow{b}_c)$$
+
+##### 4. Cell State Update ($\overrightarrow{c}_t$)
+We update the cell state conveyor belt using a **linear superposition** of the masked history and masked input:
+$$\overrightarrow{c}_t = \overrightarrow{f}_t \odot \overrightarrow{c}_{t-1} + \overrightarrow{i}_t \odot \overrightarrow{\tilde{c}}_t$$
+*(where $\odot$ represents the Hadamard element-wise product).*
+
+- **Why this solves the Vanishing Gradient problem**: Because the transition from $\overrightarrow{c}_{t-1}$ to $\overrightarrow{c}_t$ is governed by an **additive linear operation** rather than a multiplicative non-linear one, the gradient of the error can propagate backward along the conveyor belt essentially unimpeded, preventing exponential decay.
+
+##### 5. The Output Gate ($\overrightarrow{o}_t$)
+Decides what filtered representation of the cell state should be outputted as the active hidden state $\overrightarrow{h}_t$ for downstream layers.
+$$\overrightarrow{o}_t = \sigma(W_o \overrightarrow{x}_t + U_o \overrightarrow{h}_{t-1} + \overrightarrow{b}_o)$$
+
+##### 6. The Final Hidden State ($\overrightarrow{h}_t$)
+We pass the updated cell state through a $\tanh$ activation and scale it element-wise by the output gate:
+$$\overrightarrow{h}_t = \overrightarrow{o}_t \odot \tanh(\overrightarrow{c}_t)$$
+
+#### 4.3.3. Dimensional Verification (Shape Check)
+Let input dimension be $d$ and hidden dimension be $d_h$. We verify the dimension of the gates and states:
+- $W_f, W_i, W_c, W_o \in \mathbb{R}^{d_h \times d}$
+- $U_f, U_i, U_c, U_o \in \mathbb{R}^{d_h \times d_h}$
+- $\overrightarrow{b}_f, \overrightarrow{b}_i, \overrightarrow{b}_c, \overrightarrow{b}_o \in \mathbb{R}^{d_h \times 1}$
+
+Each pre-activation term inside the gates yields:
+$$\text{Shape}(W_f \overrightarrow{x}_t) = (d_h \times d) \times (d \times 1) = (d_h \times 1)$$
+$$\text{Shape}(U_f \overrightarrow{h}_{t-1}) = (d_h \times d_h) \times (d_h \times 1) = (d_h \times 1)$$
+
+Since all terms resolve to $(d_h \times 1)$, vector addition is mathematically valid. The final states $\overrightarrow{c}_t$ and $\overrightarrow{h}_t$ are both $(d_h \times 1)$ vectors.
+
+---
+
+### 4.4. Gated Recurrent Unit (GRU)
+The Gated Recurrent Unit (GRU) is a streamlined alternative to the LSTM, designed to simplify calculations and reduce parameter size while maintaining comparable modeling power.
+
+#### 4.4.1. Streamlined Gated Design without Cell State
+The primary structural difference between an LSTM and a GRU is that **the GRU has no separate memory cell state ($\overrightarrow{c}_t$)**. 
+- Instead, the GRU stores history and active outputs in a single hidden state vector $\overrightarrow{h}_t$.
+- To control information flow without a cell state, the GRU compresses the gating logic, employing **only two gates** instead of the LSTM's three.
+
+#### 4.4.2. Gate Mechanics & Mathematical Equations
+At each time step $t$, given the input embedding $\overrightarrow{x}_t \in \mathbb{R}^{d}$ and the previous hidden state $\overrightarrow{h}_{t-1} \in \mathbb{R}^{d_h}$, the GRU performs the following operations:
+
+##### 1. The Reset Gate ($\overrightarrow{r}_t$)
+Determines how much of the past hidden state $\overrightarrow{h}_{t-1}$ is relevant to calculating the immediate new candidate state.
+$$\overrightarrow{r}_t = \sigma(W_r \overrightarrow{x}_t + U_r \overrightarrow{h}_{t-1} + \overrightarrow{b}_r)$$
+
+##### 2. The Update Gate ($\overrightarrow{z}_t$)
+*(Note: In your lecture's automated transcripts, this is heard as "CT", but mathematically it is written as $\overrightarrow{z}_t$).*
+Acts as a master interpolation slider, deciding how much of the old state $\overrightarrow{h}_{t-1}$ to **keep** versus how much of the proposed new candidate to **overwrite**.
+$$\overrightarrow{z}_t = \sigma(W_z \overrightarrow{x}_t + U_z \overrightarrow{h}_{t-1} + \overrightarrow{b}_z)$$
+
+##### 3. The Candidate Hidden State ($\overrightarrow{\tilde{h}}_t$)
+Computes the proposed new content. Unlike standard RNNs, we use the reset gate $\overrightarrow{r}_t$ to dynamically mask (or "reset") the historical memory before performing the transformation:
+$$\overrightarrow{\tilde{h}}_t = \tanh(W_{\tilde{h}} \overrightarrow{x}_t + U_{\tilde{h}} (\overrightarrow{r}_t \odot \overrightarrow{h}_{t-1}) + \overrightarrow{b}_h)$$
+
+##### 4. The Final Hidden State ($\overrightarrow{h}_t$)
+Instead of using separate gates to add/remove elements independently, the GRU performs a **linear interpolation** (weighted swap) directly between the past state and the candidate state using the update gate $\overrightarrow{z}_t$:
+$$\overrightarrow{h}_t = (1 - \overrightarrow{z}_t) \odot \overrightarrow{h}_{t-1} + \overrightarrow{z}_t \odot \overrightarrow{\tilde{h}}_t$$
+
+- **CS Intuition**: Think of this as a complementary filter:
+  - If $\overrightarrow{z}_t \approx \overrightarrow{0}$ (close to 0), then $(1 - \overrightarrow{z}_t) \approx \overrightarrow{1}$ and the update term becomes zero. The formula collapses to:
+    $$\overrightarrow{h}_t \approx \overrightarrow{h}_{t-1}$$
+    The network **perfectly preserves** its memory, bypassing any non-linear transformations. This copy-paste behavior lets early contexts flow safely across hundreds of tokens!
+  - If $\overrightarrow{z}_t \approx \overrightarrow{1}$ (close to 1), the formula collapses to:
+    $$\overrightarrow{h}_t \approx \overrightarrow{\tilde{h}}_t$$
+    The network **completely overwrites** its memory with the new input candidate, forgetting outdated context instantly.
+
+---
+
+### 4.5. Empirical Evaluation & Comparative Trade-offs
+When choosing which architecture to deploy for an NLP task, we analyze their empirical performance and parameter trade-offs.
+
+#### 4.5.1. Performance Benchmarks (Vanilla RNN vs. LSTM vs. GRU)
+In empirical evaluations conducted by the authors of the GRU paper (evaluating speech and music sequence modeling), models were tuned so that they all shared approximately the same total number of parameters:
+
+| Model | Music Datasets (Average Negative Log Prob $\downarrow$) | Speech Datasets (Average Negative Log Prob $\downarrow$) |
+| :--- | :---: | :---: |
+| **Vanilla RNN ($\tanh$)** | Higher (Poorer Performance) | Significantly Higher (Poorer Performance) |
+| **Gated Recurrent Unit (GRU)** | **Lowest (Best Performance)** | **Lowest / Comparable** |
+| **Long Short-Term Memory (LSTM)** | Comparable to GRU | **Lowest / Comparable** |
+
+*(Note: Lower negative log probability indicates a better, more accurate model).*
+
+#### 4.5.2. Core Takeaways
+1. **Gated Models Outperform Vanilla RNNs**: In all sequence tasks, the gated structures (GRU and LSTM) vastly outperform Vanilla RNNs because they successfully solve vanishing gradient issues and retain long-term patterns.
+2. **Comparable Performance**: There is **no clear universal winner** between the LSTM and GRU. Their performance benchmarks are extremely close on most NLP datasets.
+3. **Parameter Efficiency**: Because the GRU only uses two gates (and lacks a cell state), it requires **fewer parameter matrices** compared to the LSTM. For hidden dimension $d_h$ and input dimension $d$, a GRU has approximately $3 \times (d_h^2 + d_h \cdot d)$ weights, whereas an LSTM has $4 \times (d_h^2 + d_h \cdot d)$ weights. This makes the GRU computationally faster to train and less prone to overfitting on smaller datasets.
