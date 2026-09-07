@@ -366,7 +366,7 @@ The LSTM solves the vanishing gradient problem by splitting the recurrence repre
 
 #### 4.3.1. The Cell State ($\overrightarrow{c}_t$) as an Information Highway
 - **Intuition**: Think of the memory cell $\overrightarrow{c}_t$ as a **conveyor belt** or linear data bus running straight down the input sequence. Information can travel along this belt virtually unaltered. 
-- Instead of forcing a non-linear overwrite at every step, the LSTM uses **gates** (which act like binary-like arrays of filters using the Sigmoid activation $\sigma(z) \in (0, 1)$) to decide how much data to erase from, or append to, this conveyor belt.
+- Instead of forcing a non-linear overwrite at every step, the LSTM uses **gates** (which act like binary-like arrays of filters using the Sigmoid activation $\sigma(z) \in (0, 1)$ ) to decide how much data to erase from, or append to, this conveyor belt.
 
 ```
                   +-----------------------------------+
