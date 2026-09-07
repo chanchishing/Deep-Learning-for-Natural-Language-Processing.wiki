@@ -278,3 +278,39 @@ $$\begin{alignat*}{4}
 Since the probability $y_2 \approx 1.00$ is greater than the decision threshold of $0.5$, we assign the class label **$1$** to the token `"morning"`.
 
 This completes the manual trace of our sequence labelling network. The final sequence of predicted labels is $[1, 1]$.
+
+## Section 3: Mathematical Foundations & Hands-on Math Verification
+
+### 3.1. Formal Vector-Matrix Recurrence Notation
+To transition from the basic scalar-like formulations to a mathematically robust framework, we formalize the recurrent update of a Recurrent Neural Network (RNN) using rigorous vector-matrix notation. This formalization represents how neural network layers process arbitrary inputs and maintain temporal context over time steps.
+
+Let:
+- $\overrightarrow{x}_t \in \mathbb{R}^{d}$ be the $d$-dimensional input column vector at time step $t$.
+- $\overrightarrow{h}_t \in \mathbb{R}^{d_h}$ be the $d_h$-dimensional hidden state column vector at time step $t$.
+- $\overrightarrow{b}_h \in \mathbb{R}^{d_h}$ be the $d_h$-dimensional hidden state bias column vector.
+- $W_x \in \mathbb{R}^{d_h \times d}$ be the weight matrix transforming the current input vector $\overrightarrow{x}_t$.
+- $W_h \in \mathbb{R}^{d_h \times d_h}$ be the recurrent weight matrix transforming the previous hidden state vector $\overrightarrow{h}_{t-1}$.
+
+The complete, formal vector-matrix recurrence relation is defined as:
+
+$$\overrightarrow{h}_t = g\left(W_h \overrightarrow{h}_{t-1} + W_x \overrightarrow{x}_t + \overrightarrow{b}_h\right)$$
+
+Where $g: \mathbb{R}^{d_h} \to \mathbb{R}^{d_h}$ is a non-linear activation function (such as $\text{ReLU}$ or $\tanh$) applied element-wise to the pre-activation vector.
+
+#### 3.1.1. Dimensional Compatibility Verification (The "Shape Check")
+For the addition inside the non-linear activation function to be mathematically valid, every term must resolve to the identical dimension of $\mathbb{R}^{d_h \times 1}$. We verify this compatibility below:
+- **Recurrent Transition Term ($W_h \overrightarrow{h}_{t-1}$)**:
+  $$\text{Dimension of } W_h \overrightarrow{h}_{t-1} = (d_h \times d_h) \times (d_h \times 1) = (d_h \times 1)$$
+- **Input Projection Term ($W_x \overrightarrow{x}_t$)**:
+  $$\text{Dimension of } W_x \overrightarrow{x}_t = (d_h \times d) \times (d \times 1) = (d_h \times 1)$$
+- **Bias Term ($\overrightarrow{b}_h$)**:
+  $$\text{Dimension of } \overrightarrow{b}_h = (d_h \times 1)$$
+
+Since all three terms have dimensions of $(d_h \times 1)$, we can sum them linearly. The element-wise activation function $g$ preserves these dimensions, producing a new hidden state $\overrightarrow{h}_t$ of size $(d_h \times 1)$.
+
+#### 3.1.2. Underlying Mathematical Intuitions
+As a computer scientist, you can think of the linear terms in this recurrence relation as performing two complementary operations:
+1. **The Input Projection ($W_x \overrightarrow{x}_t$)**: This acts as an encoding step. It takes the raw, $d$-dimensional embedding of the current word and maps (projects) it into the $d_h$-dimensional hidden state space. It aligns the features of the new word with the features of the history.
+2. **The Recurrent History Preservation ($W_h \overrightarrow{h}_{t-1}$)**: This acts as a transformation of memory. It takes the summary of everything the network has seen so far (stored in $\overrightarrow{h}_{t-1}$) and rotates/scales it in the hidden state space to prepare it for integration with the new token.
+
+The vector addition $\left(W_h \overrightarrow{h}_{t-1} + W_x \overrightarrow{x}_t\right)$ is a **linear superposition** of the past and the present. The non-linear activation function $g$ is crucial; without it, the network would collapse into a single giant linear transformation over time, destroying its ability to represent complex hierarchical structures like natural language syntax.
