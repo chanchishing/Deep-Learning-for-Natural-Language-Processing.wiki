@@ -200,13 +200,25 @@ We trace the exact computational steps of an RNN performing sequence labelling o
 
 #### 2.4.1. Setup and Toy Parameters
 - **Vocabulary and Input Embeddings**:
-$$\text{emb}(\text{"good"}) = \begin{bmatrix} 2 \\ 5 \\ 1 \end{bmatrix}, \quad \text{emb}(\text{"morning"}) = \begin{bmatrix} 2 \\ 1 \\ 1 \end{bmatrix}$$
+
+$$\text{emb}(\text{"good"}) = \begin{bmatrix} 2 \\
+                                              5 \\
+                                              1 \end{bmatrix}, \quad \text{emb}(\text{"morning"}) = \begin{bmatrix} 2 \\
+                                                                                                                    1 \\
+                                                                                                                    1 \end{bmatrix}$$
+
 - **Sequence Preprocessing**: In this sequence labelling example, we do *not* append start-of-sequence or end-of-sequence tokens. Thus, the sequence contains exactly two inputs:
+
 $$\overrightarrow{x}_1 = \text{emb}(\text{"good"}), \quad \overrightarrow{x}_2 = \text{emb}(\text{"morning"})$$
+
 - **Initial Hidden State**:
+
 $$\overrightarrow{h}_0 = \begin{bmatrix} 2 \end{bmatrix}$$
+
 - **Network Weights (without bias terms)**:
+
 $$W_x = \begin{bmatrix} 3 & 1 & 3 \end{bmatrix}, \quad W_h = \begin{bmatrix} 5 \end{bmatrix}, \quad W_y = \begin{bmatrix} 7 \end{bmatrix}$$
+
 - **Activation Functions**: We use the Rectified Linear Unit ($\text{ReLU}$) for the hidden state recurrence and the $\text{Sigmoid}$ function ($\sigma$) for the output classification layer.
 
 #### 2.4.2. Recurrence and Prediction Calculations
@@ -216,7 +228,9 @@ First, we compute the hidden state $\overrightarrow{h}_1$ using the input embedd
 
 $$\begin{alignat*}{4}
 &&\overrightarrow{h}_1 &= \text{ReLU}\left(W_h \overrightarrow{h}_0 + W_x \overrightarrow{x}_1\right) && \text{Recurrence update equation} \\
-&&&= \text{ReLU}\left( \begin{bmatrix} 5 \end{bmatrix} \begin{bmatrix} 2 \end{bmatrix} + \begin{bmatrix} 3 & 1 & 3 \end{bmatrix} \begin{bmatrix} 2 \\ 5 \\ 1 \end{bmatrix} \right) \quad && \text{Substitute parameter values} \\
+&&&= \text{ReLU}\left( \begin{bmatrix} 5 \end{bmatrix} \begin{bmatrix} 2 \end{bmatrix} + \begin{bmatrix} 3 & 1 & 3 \end{bmatrix} \begin{bmatrix} 2 \\
+                5 \\
+                1 \end{bmatrix} \right) \quad && \text{Substitute parameter values} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 10 \end{bmatrix} + \begin{bmatrix} 3 \cdot 2 + 1 \cdot 5 + 3 \cdot 1 \end{bmatrix} \right) && \text{Perform matrix multiplication} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 10 \end{bmatrix} + \begin{bmatrix} 6 + 5 + 3 \end{bmatrix} \right) && \text{Sum vector products} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 10 \end{bmatrix} + \begin{bmatrix} 14 \end{bmatrix} \right) && \text{Simplify terms} \\
@@ -241,7 +255,9 @@ Next, we feed the calculated hidden state $\overrightarrow{h}_1 =$ and the input
 
 $$\begin{alignat*}{4}
 &&\overrightarrow{h}_2 &= \text{ReLU}\left(W_h \overrightarrow{h}_1 + W_x \overrightarrow{x}_2\right) && \text{Recurrence update equation} \\
-&&&= \text{ReLU}\left( \begin{bmatrix} 5 \end{bmatrix} \begin{bmatrix} 24 \end{bmatrix} + \begin{bmatrix} 3 & 1 & 3 \end{bmatrix} \begin{bmatrix} 2 \\ 1 \\ 1 \end{bmatrix} \right) \quad && \text{Substitute parameter values} \\
+&&&= \text{ReLU}\left( \begin{bmatrix} 5 \end{bmatrix} \begin{bmatrix} 24 \end{bmatrix} + \begin{bmatrix} 3 & 1 & 3 \end{bmatrix} \begin{bmatrix} 2 \\
+                1 \\
+                1 \end{bmatrix} \right) \quad && \text{Substitute parameter values} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 120 \end{bmatrix} + \begin{bmatrix} 3 \cdot 2 + 1 \cdot 1 + 3 \cdot 1 \end{bmatrix} \right) && \text{Perform matrix multiplication} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 120 \end{bmatrix} + \begin{bmatrix} 6 + 1 + 3 \end{bmatrix} \right) && \text{Sum vector products} \\
 &&&= \text{ReLU}\left( \begin{bmatrix} 120 \end{bmatrix} + \begin{bmatrix} 10 \end{bmatrix} \right) && \text{Simplify terms} \\
