@@ -97,3 +97,121 @@ While Cross-Entropy is the standard for classification, other loss functions exi
 $$\text{MSE} = \dfrac{1}{M} \sum\limits_{i=1}^{M} (y^{(i)} - \hat{y}^{(i)})^{2}$$
 
 * **Kullback-Leibler (KL) Divergence**: Measures the statistical distance or divergence between two probability distributions. In deep learning, it is frequently used in tasks like **model distillation** (forcing a small "student" model to match the probability distribution of a large "teacher" model).
+
+## 2. The Intuition and Mathematics of Gradient Descent
+
+### 2.1. Parameter Optimization on the Loss Landscape
+
+#### 2.1.1. The Mountain Analogy (The Boulder, Colorado Case)
+Once we have defined a loss function to measure model error, our next challenge is optimization: finding the specific set of parameters that minimizes this loss over our entire training dataset. 
+
+To develop a strong spatial intuition for this process, imagine yourself standing at the top of one of the beautiful, rugged mountains surrounding Boulder, Colorado. Your goal is simple: find the fastest way down to the safety and comfort of the city in the valley. 
+
+Because the terrain is complex and you cannot see the entire path down, you must act iteratively:
+1. Standing at your current position, look around to identify which direction has the steepest downward slope.
+2. Take a step (or walk a short distance) in that direction.
+3. Pause, re-evaluate your new position, and look around again to find the new direction of steepest descent.
+4. Repeat this process until you reach the bottom.
+
+In deep learning, the **loss function represents this mountain landscape**. The peaks represent high loss (poor model performance), and the valleys represent the minimum loss (optimal model performance). Gradient descent is the mathematical algorithm that behaves exactly like this hiker: it takes iterative steps down the loss landscape by calculating the steepest local slope at each step until it converges on a minimum.
+
+#### 2.1.2. Parameter Initialization Strategies
+To begin the journey down our "loss mountain," we must first establish a starting point on the landscape. This is done by initializing the model's parameters. 
+
+The baseline strategy is to **initialize parameters randomly**. While there are more advanced initialization strategies in modern deep learning to ensure stable learning, starting with a random set of weights and biases is fully acceptable and represents the default starting point for training. From this random starting position, the optimization algorithm iteratively updates the parameters to walk downhill toward a minimum of the loss function.
+
+### 2.2. The Calculus of Gradient Descent
+
+#### 2.2.1. The Gradient Vector as Partial Derivatives
+How do we mathematically determine the "direction of steepest descent"? We use calculus. 
+
+For a single variable function, the derivative gives us the slope of the function at any point. For a model with many parameters, we use the **gradient vector** (denoted by the symbol nabla: $\overrightarrow{\nabla}$). The gradient is a vector containing the **partial derivatives** of the loss function with respect to each individual model parameter (weights and biases). 
+
+A partial derivative represents the slope of the loss landscape along a single parameter's axis while treating all other parameters as constant. Mathematically, if our parameters are grouped into a vector $\overrightarrow{\theta}$, the gradient vector is written as:
+
+$$\overrightarrow{\nabla}_{\overrightarrow{\theta}} L(\overrightarrow{\theta}) = \left[ \dfrac{\partial L}{\partial \theta_1}, \dfrac{\partial L}{\partial \theta_2}, \dots, \dfrac{\partial L}{\partial \theta_n} \right]^T$$
+
+Each entry in this vector tells us how much the loss will change if we make a tiny nudge to that specific parameter. By calculating these slopes, the gradient tells us the direction of **steepest ascent** (the direction that increases the loss the fastest). Therefore, to *decrease* the loss, we must walk in the exact opposite direction—the direction of **steepest descent**.
+
+#### 2.2.2. Calculus Reference Guide
+To compute these gradients, we rely on standard derivative rules from calculus. Here is a review of the essential rules used to derive gradients in deep learning:
+
+* **Power Rule**:
+  $$\dfrac{d}{dx} \left( x^n \right) = n x^{n-1}$$
+* **Constant Linear Rule**:
+  $$\dfrac{d}{dx} \left( b + cx \right) = c$$
+* **Trigonometric Rules**:
+  $$\dfrac{d}{dx} \left( \cos x \right) = -\sin x$$
+  $$\dfrac{d}{dx} \left( \sin x \right) = \cos x$$
+* **Logarithmic Rule**:
+  $$\dfrac{d}{dx} \left( \ln x \right) = \dfrac{1}{x}$$
+* **Sum Rule**:
+  $$\dfrac{d}{dx} \left( f(x) + g(x) \right) = \dfrac{d}{dx} f(x) + \dfrac{d}{dx} g(x)$$
+* **Product Rule**:
+  $$\dfrac{d}{dx} \left( f(x) \cdot g(x) \right) = g(x) \dfrac{d}{dx} f(x) + f(x) \dfrac{d}{dx} g(x)$$
+
+#### 2.2.3. The Parameter Update Rule and Learning Rate
+To execute a single step of gradient descent, we update our parameter vector $\overrightarrow{\theta}$ by subtracting the gradient scaled by a step-size parameter called the **learning rate** (denoted by $\mu$ or $\eta$). 
+
+We can derive the formulation of a parameter update step by step. Let's write this derivation using the strict LaTeX alignment environment to show how the update rule is constructed from the current parameters, learning rate, and gradient vector:
+
+$$\begin{alignat*}{4}
+&&\overrightarrow{\theta}_t &= \overrightarrow{\theta}_{t-1} + \Delta \overrightarrow{\theta} && \quad \text{Update the previous parameters by a step } \Delta \overrightarrow{\theta} \\
+&&\Delta \overrightarrow{\theta} &= -\mu \overrightarrow{g}_{t-1} && \quad \text{Define step as opposite to gradient direction, scaled by learning rate } \mu \\
+&&\overrightarrow{g}_{t-1} &= \overrightarrow{\nabla}_{\overrightarrow{\theta}} L(\overrightarrow{\theta}_{t-1}) && \quad \text{Compute the gradient vector of the loss } L \text{ at the current parameters} \\
+&&\overrightarrow{\theta}_t &= \overrightarrow{\theta}_{t-1} - \mu \overrightarrow{\nabla}_{\overrightarrow{\theta}} L(\overrightarrow{\theta}_{t-1}) && \quad \text{Substitute to yield the final gradient descent update equation}
+\end{alignat*}$$
+
+The **learning rate** $\mu$ is a crucial hyperparameter that dictates the size of the steps we take down the loss landscape:
+* **Too Small ($\mu \approx 0$)**: The step size is tiny. The model will take an enormous number of iterations to find the valley, leading to extremely slow convergence.
+* **Too Large ($\mu \gg 0$)**: The step size is too aggressive. The model can easily overshoot the minimum, bouncing back and forth across the walls of the valley and failing to converge, or even diverging entirely.
+
+To find an optimal learning rate in practice:
+1. **Validation Tuning**: Train the model with different learning rate candidates and evaluate their performance on a development (validation) set.
+2. **Literature & Reports**: Refer to established deep learning literature or technical reports (like blog posts) to see what learning rates have worked successfully for similar architectures and NLP tasks.
+
+### 2.3. Algorithmic Variants of Gradient Descent
+
+#### 2.3.1. Batch Gradient Descent (BGD)
+Batch Gradient Descent computes the gradient of the loss function over the **entire training dataset** before making a single parameter update. 
+
+* **Mathematical Formulation**:
+  If we have a dataset of size $M$, the batch gradient is the average of the gradients computed for all individual training examples:
+
+  $$\overrightarrow{g}\_{\text{batch}} = \dfrac{1}{M} \sum\limits_{i=1}^{M} \overrightarrow{\nabla}\_{\overrightarrow{\theta}} L\_i(\overrightarrow{\theta}_{t-1})$$
+
+  $$\overrightarrow{\theta}\_t = \overrightarrow{\theta}\_{t-1} - \mu \overrightarrow{g}\_{\text{batch}}$$
+
+* **Characteristics**:
+  * **Smooth Updates**: Since it averages gradients across the entire dataset, the update steps are highly stable and point directly toward the local minimum.
+  * **High Computational Cost**: For large datasets, computing the gradients for millions of examples to make a single weight update is extremely slow and memory-intensive.
+
+#### 2.3.2. Stochastic Gradient Descent (SGD)
+Stochastic Gradient Descent is the opposite extreme: it updates the model parameters using **only a single random training example** at a time.
+
+* **Mathematical Formulation**:
+  For a single randomly selected training example $i$:
+
+  $$\overrightarrow{g}\_{\text{stochastic}} = \overrightarrow{\nabla}\_{\overrightarrow{\theta}} L\_i(\overrightarrow{\theta}_{t-1})$$
+
+  $$\overrightarrow{\theta}\_t = \overrightarrow{\theta}\_{t-1} - \mu \overrightarrow{g}\_{\text{stochastic}}$$
+
+* **Characteristics**:
+  * **Fast Updates**: Parameters are updated continuously, sample by sample, making the training process highly dynamic.
+  * **Noisy Updates**: Because each step is guided by only one example, the path down the loss landscape is highly erratic and "noisy". While this noise can help the model escape shallow local minima, it makes stable convergence difficult.
+  * **Hardware Bottleneck**: Pure SGD cannot take advantage of modern graphics processing units (GPUs). GPUs are designed to perform high-throughput parallel matrix operations; processing a single sample at a time leaves the GPU highly underutilized.
+
+#### 2.3.3. Mini-Batch Gradient Descent
+Mini-Batch Gradient Descent is the practical standard that balances the benefits of both BGD and pure SGD. It divides the training data into small, random subsets called **mini-batches** of size $B$ (typically $B \in \{16, 32, 64, 128, 256\}$).
+
+* **Mathematical Formulation**:
+  For a mini-batch of size $B$:
+
+  $$\overrightarrow{g}\_{\text{mini}} = \dfrac{1}{B} \sum\limits_{i=1}^{B} \overrightarrow{\nabla}\_{\overrightarrow{\theta}} L_i(\overrightarrow{\theta}\_{t-1})$$
+
+  $$\overrightarrow{\theta}\_t = \overrightarrow{\theta}_{t-1} - \mu \overrightarrow{g}\_{\text{mini}}$$
+
+* **Characteristics**:
+  * **High Hardware Efficiency**: Grouping multiple inputs into matrices allows us to process them simultaneously in parallel using GPU hardware acceleration, greatly speeding up training.
+  * **Reduced Noise**: Averaging the gradient over $B$ samples filters out individual outlier noise, leading to smoother and more stable convergence compared to pure SGD.
+  * **PyTorch Standard**: In PyTorch, the standard optimizer `torch.optim.SGD` is actually implemented as Mini-Batch Gradient Descent. If you want to run pure, single-sample Stochastic Gradient Descent in PyTorch, you simply set your data loader's batch size to exactly 1.
