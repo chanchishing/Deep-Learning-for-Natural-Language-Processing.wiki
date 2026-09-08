@@ -110,3 +110,146 @@ Character-level tasks break words down into their individual letters or typograp
     *   **Description:** Aligning historical variant spellings from old texts to their contemporary spelling equivalents.
     *   **Example:** Normalizing old English spellings (e.g., `[s, h, o, w, e]`) to modern spelling (`[s, h, o, w]`).
     *   **Dynamics:** This normalization reduces spelling variations in archival texts, preventing them from degrading the performance of downstream NLP systems (like search engines or modern taggers).
+
+# 2. Early Recurrent Sequence-to-Sequence Models
+
+In 2014, Sutskever et al. introduced a breakthrough architecture that laid the foundation for modern Neural Machine Translation (NMT) and sequence-to-sequence (Seq2Seq) modeling. Prior to this work, machine translation was dominated by complex statistical systems with multiple separate components. The encoder-decoder framework demonstrated that a single neural network could be trained end-to-end to map a variable-length input sequence to a variable-length output sequence, outperforming contemporary baseline systems.
+
+## 2.1. The Encoder-Decoder Architecture (Sutskever et al., 2014)
+
+The core architecture consists of two distinct Recurrent Neural Networks (RNNs): an **Encoder** and a **Decoder**. 
+
+### 2.1.1. The Encoder RNN: Compressing Input into a Vector Representation
+
+The primary role of the Encoder is to read and comprehend the variable-length input sequence and compress its information into a fixed-size vector representation.
+
+Let the input sequence of length $T_x$ be represented as:
+
+$$\overrightarrow{x}_1, \overrightarrow{x}_2, \dots, \overrightarrow{x}_{T_x}$$
+
+where each $\overrightarrow{x}_t \in \mathbb{R}^{d}$ is a continuous vector representing the embedding of the $t$-th input token.
+
+The encoder RNN processes this sequence sequentially. At each time step $t \in \{1, 2, \dots, T_x\}$, the encoder updates its hidden state $\overrightarrow{h}_t$ based on the current input embedding $\overrightarrow{x}_t$ and the previous hidden state $\overrightarrow{h}\_{t-1}$:
+
+$$\overrightarrow{h}_t = f_{\text{enc}}(\overrightarrow{h}_{t-1}, \overrightarrow{x}_t)$$
+
+where $f_{\text{enc}}$ is the non-linear recurrent transition function (such as a standard RNN cell, a GRU, or an LSTM). 
+
+For the LSTM architecture utilized in the original Sutskever et al. paper, the recurrence updates both a hidden state vector $\overrightarrow{h}_t$ and a cell state vector $\overrightarrow{c}_t$:
+
+$$(\overrightarrow{h}_t, \overrightarrow{c}_t) = \text{LSTM}_{\text{enc}}(\overrightarrow{h}_{t-1}, \overrightarrow{c}_{t-1}, \overrightarrow{x}_t)$$
+
+By the time the encoder reaches the end of the input sequence, the final hidden state $\overrightarrow{h}\_{T_x}$ (and cell state $\overrightarrow{c}\_{T_x}$) has theoretically accumulated information from all the preceding input tokens.
+
+### 2.1.2. The Context/Bottleneck Vector and Decoder Initialization
+
+Once the entire input sequence is processed, the final state of the encoder is extracted to form a single, fixed-size **context vector** (or **bottleneck vector**), denoted as $\overrightarrow{v}$:
+
+$$\overrightarrow{v} = \overrightarrow{h}_{T_x}$$
+
+For an LSTM encoder, the context is often represented by the concatenation or pairing of both final states:
+
+$$\overrightarrow{v} = (\overrightarrow{h}_{T_x}, \overrightarrow{c}_{T_x})$$
+
+This context vector $\overrightarrow{v}$ serves as the complete semantic representation of the source sentence. It is used to initialize the hidden states of the Decoder RNN, establishing the initial state $\overrightarrow{s}_0$ from which decoding begins:
+
+$$\overrightarrow{s}_0 = \overrightarrow{h}_{T_x}$$
+
+$$(\text{and } \overrightarrow{d}_0 = \overrightarrow{c}_{T_x} \text{ for LSTM decoders})$$
+
+where $\overrightarrow{s}_0$ represents the initial decoder hidden state, and $\overrightarrow{d}_0$ represents the initial decoder cell state.
+
+This creates a structural "bottleneck" because a source sentence of any length (e.g., 5 words or 50 words) must be compressed entirely into this single, fixed-size vector $\overrightarrow{v}$ before generation can begin.
+
+### 2.1.3. The Role of the Decoder RNN as a Conditional Language Model
+
+The Decoder is a generative language model, but unlike a standard language model that predicts text unconditionally, the decoder is *conditioned* on the context vector $\overrightarrow{v}$. It generates the target sequence token-by-token in an autoregressive fashion, meaning its own output from the previous step is fed as the input to the next step.
+
+Let the target sequence of length $T_y$ be:
+
+$$\overrightarrow{y}_1, \overrightarrow{y}_2, \dots, \overrightarrow{y}_{T_y}$$
+
+At each decoding step $t' \in \{1, 2, \dots, T_y\}$, the decoder updates its hidden state $\overrightarrow{s}_{t'}$ using its previous hidden state $\overrightarrow{s}\_{t'-1}$ and the previous target token's embedding $\overrightarrow{y}\_{t'-1}$:
+
+$$\overrightarrow{s}_{t'} = f_{\text{dec}}(\overrightarrow{s}\_{t'-1}, \overrightarrow{y}\_{t'-1})$$
+
+The probability distribution of the next token $y_{t'}$ over the target vocabulary $V_{\text{dec}}$ is computed by projecting the decoder's hidden state $\overrightarrow{s}_{t'}$ through a linear layer and applying a softmax activation:
+
+$$P(y_{t'} \mid y_1, y_2, \dots, y_{t'-1}, \overrightarrow{v}) = \text{softmax}(W \overrightarrow{s}_{t'} + \overrightarrow{b})$$
+
+where $W \in \mathbb{R}^{|V_{\text{dec}}| \times d_{\text{dec}}}$ is the output weight matrix, and $\overrightarrow{b} \in \mathbb{R}^{|V_{\text{dec}}|}$ is the bias vector.
+
+## 2.2. Key Architectural Innovations in Early NMT
+
+Sutskever et al. (2014) introduced several critical design choices to make this architecture trainable and performant.
+
+### 2.2.1. Input Sequence Reversal and Its Learning Dynamics
+
+One of the most surprising and impactful findings in early NMT was that reversing the order of the source sequence drastically improved performance.
+
+If the source sentence is $A \to B \to C$ and the target translation is $X \to Y \to Z$, the encoder is fed the inputs in reversed order: $C \to B \to A$. The decoder continues to generate the target sequence in the standard forward direction: $X \to Y \to Z$.
+
+*   **Linguistic Intuition:** In many language pairs (such as French and English, which are structurally similar), the first word of the source sentence corresponds closely to the first word of the target sentence. 
+*   **Mathematical/Optimization Benefit:** Under normal forward processing, the distance between the first input token $A$ and the first output token $X$ is equal to $T_x$ recurrent steps. In contrast, by reversing the input, the distance between $A$ and $X$ is reduced to just a few steps (the bottleneck transition). This introduces a "short-term dependency" at the beginning of the sequence. Because backpropagation through time (BPTT) gradients degrade over long time spans, establishing this highly reliable, short gradient path at the beginning makes it much easier for the LSTM to learn to establish the translation bridge. Once the model learns to align the beginning of the sentence, it finds it easier to translate the rest of the sequence.
+*   **Empirical Impact:** Reversing the input sequence yielded a major jump in translation quality, increasing the BLEU score from $26.17$ to $30.59$.
+
+### 2.2.2. Special Tokens: End-of-Sequence (EOS) and Start-of-Sequence (SOS)
+
+Because the input and output lengths are variable and independent, the model needs explicit signaling mechanisms to start and stop processing:
+
+*   **Start-of-Sequence (SOS/BOS):** A special token (such as `<SOS>`) is fed as the initial input to the decoder at step $t'=1$ to trigger the generation of the first word $y_1$.
+*   **End-of-Sequence (EOS):** A special token (such as `<EOS>`) is appended to the end of the source sentence during encoding, signaling to the encoder that the input is complete. Crucially, the decoder is trained to emit `<EOS>` as its final token. During inference, when the decoder predicts `<EOS>` as the most probable token, the generation loop terminates.
+
+### 2.2.3. Model Ensembles for Translation Improvement
+
+An ensemble is a combination of multiple individual models trained independently. Sutskever et al. achieved their best results by ensembling multiple deep LSTMs (using 4 layers). At each decoding time step, the ensemble averages the predicted output probability distributions across all constituent models to select the final word. This smooths out individual model errors and increases translation stability and accuracy.
+
+## 2.3. Decoding Strategies and Performance Evaluation
+
+Generating the target sequence requires deciding how to select tokens from the predicted probability distributions at each step.
+
+### 2.3.1. Greedy Search Decoding vs. Beam Search Decoding
+
+Once the decoder outputs the conditional probability distribution at step $t'$, we must decode the vector into concrete words. There are two primary strategies for this:
+
+#### Greedy Search Decoding
+The simplest decoding strategy is to select the single word with the highest probability at each time step $t'$:
+
+$$y_{t'} = \underset{w \in V_{\text{dec}}}{\text{argmax}}~P(w \mid y_1, y_2, \dots, y_{t'-1}, \overrightarrow{v})$$
+
+*   **Limitation (The Local Heuristic):** Greedy search is a "greedy" heuristic. It makes local, short-sighted decisions. If the model chooses a sub-optimal word early on due to a temporary high probability, it is locked into that path because it cannot backtrack. The cumulative probability of the entire sequence might be extremely low, but greedy decoding will miss better global paths because it never explores alternative starting tokens.
+
+#### Beam Search Decoding
+Beam search is an optimization algorithm that maintains a fixed number $B$ of the most probable partial hypotheses (called the **beam width**) at each step. 
+
+Let's derive the objective function that Beam Search is trying to maximize. Using the chain rule of probability, the cumulative probability of a target sequence $Y = (y_1, y_2, \dots, y\_{T_y})$ conditioned on the context $\overrightarrow{v}$ is:
+
+$$\begin{alignat*}{4}
+&&\log P(Y \mid \overrightarrow{v}) &= \log \prod\limits_{t=1}^{T_y} P(y_t \mid y_1, \dots, y_{t-1}, \overrightarrow{v}) && \\
+&& &= \sum\limits_{t=1}^{T_y} \log P(y_t \mid y_1, \dots, y_{t-1}, \overrightarrow{v}) && \text{Since } \log(ab) = \log(a) + \log(b) \\
+\end{alignat*}$$
+
+The decoding process proceeds as follows:
+1.  **At step 1:** The decoder predicts probabilities for the first token given `<SOS>`. Instead of keeping only the single best word, it selects the top $B$ words with the highest individual probabilities.
+2.  **At step 2:** For each of the $B$ selected words, the model runs a decoder forward pass to predict the probabilities of the second token. It computes the cumulative log-probability for all $|V_{\text{dec}}| \times B$ possible combinations. It then keeps only the top $B$ sequences with the highest cumulative log-probability.
+3.  **Iteration:** This process repeats at each step, maintaining exactly $B$ hypotheses.
+4.  **Termination:** Hypotheses that generate `<EOS>` are set aside. The search terminates when all active hypotheses have emitted `<EOS>` or the maximum sequence length is reached. The sequence with the highest average log-probability is selected as the final translation.
+
+By exploring multiple paths, beam search approximates the global maximum probability sequence without the intractable $O(|V_{\text{dec}}|^{T_y})$ computational complexity of exhaustive search.
+
+### 2.3.2. Automatic Evaluation via the BLEU Metric
+
+To evaluate translation models automatically, the NLP community relies on the **BLEU (Bilingual Evaluation Understudy)** metric. Evaluating translation manually is slow and expensive. BLEU compares the machine-generated translation against one or more human reference translations using the following components:
+
+*   **Modified $n$-gram Precision:** Measures the fraction of $n$-grams (sequences of 1 to 4 words) in the generated translation that appear in the reference translation, capping counts to prevent the model from gaming the metric by repeating a single correct word multiple times.
+*   **Brevity Penalty (BP):** Precision-based metrics favor short translations. To prevent the model from generating very short but highly precise translations (e.g., translating a 20-word sentence into a single highly confident word), a brevity penalty penalizes the score if the generated translation is shorter than the reference translation.
+
+The BLEU score is a scalar value between $0$ and $100$ (or $0.0$ and $1.0$), where a higher score indicates closer correspondence to human translations.
+
+## 2.4. The Informational Bottleneck Limit
+
+Despite their success, early recurrent sequence-to-sequence models face a fundamental, structural limitation known as the **informational bottleneck**.
+
+Forcing an entire source sentence—which could contain 40, 50, or more words—into a single, fixed-size context vector $\overrightarrow{v}$ represents a massive compression challenge. As the input sentence length grows, the fixed capacity of $\overrightarrow{v}$ is overwhelmed. The encoder is forced to overwrite and dilute information from the beginning of the sentence to store information from the end of the sentence. 
+
+This results in an "amorphous embedding" or "bag of words" effect, where individual word details are mixed up and lost. In translation, there is usually a direct, structured alignment between source and target words. Compressing this alignment away makes translation exceedingly difficult for long sentences, setting the stage for the introduction of the **Attention Mechanism** to resolve this bottleneck.
