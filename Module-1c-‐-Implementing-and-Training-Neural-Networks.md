@@ -150,6 +150,10 @@ To compute these gradients, we rely on standard derivative rules from calculus. 
 * **Product Rule**:
   $$\dfrac{d}{dx} \left( f(x) \cdot g(x) \right) = g(x) \dfrac{d}{dx} f(x) + f(x) \dfrac{d}{dx} g(x)$$
 
+* **Chain Rule**:
+  $$\text{if}~g(x)=f(h(x))\text{,}~g'(x)=f'(h(x))\cdot h'(x)$$
+
+
 #### 2.2.3. The Parameter Update Rule and Learning Rate
 To execute a single step of gradient descent, we update our parameter vector $\overrightarrow{\theta}$ by subtracting the gradient scaled by a step-size parameter called the **learning rate** (denoted by $\mu$ or $\eta$). 
 
@@ -453,7 +457,7 @@ We compute the gradient with respect to $\overrightarrow{v}\_{\text{target}}$:
 
 $$\begin{alignat*}{4}
 && \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{target}}} &= \dfrac{\partial}{\partial \overrightarrow{v}_{\text{target}}} \left[ -\log \sigma(u) \right] + \dfrac{\partial}{\partial \overrightarrow{v}_{\text{target}}} \left[ -\log \sigma(-w) \right] && \\
-&& &= -\dfrac{1}{\sigma(u)} \cdot \sigma(u)(1 - \sigma(u)) \cdot \dfrac{\partial u}{\partial \overrightarrow{v}_{\text{target}}} - \dfrac{1}{\sigma(-w)} \cdot \sigma(-w)(1 - \sigma(-w)) \cdot \dfrac{\partial (-w)}{\partial \overrightarrow{v}_{\text{target}}} \quad && \text{Apply derivative of } \log \sigma(z) \\
+&& &= -\dfrac{1}{\sigma(u)} \cdot \sigma(u)(1 - \sigma(u)) \cdot \dfrac{\partial u}{\partial \overrightarrow{v}_{\text{target}}} - \dfrac{1}{\sigma(-w)} \cdot \sigma(-w)(1 - \sigma(-w)) \cdot \dfrac{\partial (-w)}{\partial \overrightarrow{v}_{\text{target}}} \quad && \text{Apply Chain Rule and derivative of } \log \sigma(z) \\
 && &= -(1 - \sigma(u)) \cdot \overrightarrow{v}_{\text{context}} - (1 - \sigma(-w)) \cdot (-\overrightarrow{v}_{\text{neg}}) && \text{Compute partial vector derivatives} \\
 && &= (\sigma(u) - 1) \overrightarrow{v}_{\text{context}} + (1 - (1 - \sigma(w))) \overrightarrow{v}_{\text{neg}} && \text{Use identity } \sigma(-w) = 1 - \sigma(w) \\
 && &= (\sigma(u) - 1) \overrightarrow{v}_{\text{context}} + \sigma(w) \overrightarrow{v}_{\text{neg}} && \text{Combine and simplify terms}
@@ -463,7 +467,7 @@ Next, we compute the gradient with respect to the positive context vector $\over
 
 $$\begin{alignat*}{4}
 && \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{context}}} &= \dfrac{\partial}{\partial \overrightarrow{v}_{\text{context}}} \left[ -\log \sigma(u) \right] && \\
-&& &= -\dfrac{1}{\sigma(u)} \cdot \sigma(u)(1 - \sigma(u)) \cdot \dfrac{\partial u}{\partial \overrightarrow{v}_{\text{context}}} \quad && \text{Apply derivative of log-sigmoid} \\
+&& &= -\dfrac{1}{\sigma(u)} \cdot \sigma(u)(1 - \sigma(u)) \cdot \dfrac{\partial u}{\partial \overrightarrow{v}_{\text{context}}} \quad && \text{Apply Chain Rule and derivative of log-sigmoid} \\
 && &= (\sigma(u) - 1) \overrightarrow{v}_{\text{target}} && \text{Compute vector derivative and simplify}
 \end{alignat*}$$
 
@@ -471,7 +475,7 @@ Finally, we compute the gradient with respect to the negative context vector $\o
 
 $$\begin{alignat*}{4}
 && \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{neg}}} &= \dfrac{\partial}{\partial \overrightarrow{v}_{\text{neg}}} \left[ -\log \sigma(-w) \right] && \\
-&& &= -\dfrac{1}{\sigma(-w)} \cdot \sigma(-w)(1 - \sigma(-w)) \cdot \dfrac{\partial (-w)}{\partial \overrightarrow{v}_{\text{neg}}} \quad && \text{Apply derivative of log-sigmoid} \\
+&& &= -\dfrac{1}{\sigma(-w)} \cdot \sigma(-w)(1 - \sigma(-w)) \cdot \dfrac{\partial (-w)}{\partial \overrightarrow{v}_{\text{neg}}} \quad && \text{Apply Chain Rule and derivative of log-sigmoid} \\
 && &= -(1 - \sigma(-w)) \cdot (-\overrightarrow{v}_{\text{target}}) && \text{Compute vector derivative} \\
 && &= (1 - (1 - \sigma(w))) \overrightarrow{v}_{\text{target}} && \text{Apply identity } \sigma(-w) = 1 - \sigma(w) \\
 && &= \sigma(w) \overrightarrow{v}_{\text{target}} && \text{Simplify terms}
@@ -479,41 +483,67 @@ $$\begin{alignat*}{4}
 
 ### 3.2.4. Step-by-Step Parameter Update
 
-We now execute one step of SGD for the target vector $\overrightarrow{v}_{\text{cat}}$ using our computed active vectors:
-$$\overrightarrow{v}_{\text{cat}} = \begin{bmatrix} -0.3 \\ 0.4 \end{bmatrix}, \quad \overrightarrow{v}_{\text{the}} = \begin{bmatrix} 0.1 \\ -0.2 \end{bmatrix}, \quad \overrightarrow{v}_{\text{on}} = \begin{bmatrix} -0.1 \\ 0.3 \end{bmatrix}$$
+We now execute one step of SGD for the target vector $\overrightarrow{v}\_{\text{cat}}$ using our computed active vectors:
+
+$$\overrightarrow{v}_{\text{cat}} = \begin{bmatrix} -0.3 \\
+                                                     0.4 \end{bmatrix}, \quad \overrightarrow{v}_{\text{the}} = \begin{bmatrix} 0.1 \\
+                                                                                                                               -0.2 \end{bmatrix}, \quad \overrightarrow{v}_{\text{on}} = \begin{bmatrix} -0.1 \\
+                                                                       0.3 \end{bmatrix}$$
 
 First, we compute the pre-activation scalars $u$ and $w$:
-$$u = \overrightarrow{v}_{\text{cat}} \cdot \overrightarrow{v}_{\text{the}} = (-0.3)(0.1) + (0.4)(-0.2) = -0.03 - 0.08 = -0.11$$
-$$w = \overrightarrow{v}_{\text{cat}} \cdot \overrightarrow{v}_{\text{on}} = (-0.3)(-0.1) + (0.4)(0.3) = 0.03 + 0.12 = 0.15$$
+
+$$u = \overrightarrow{v}\_{\text{cat}} \cdot \overrightarrow{v}\_{\text{the}} = (-0.3)(0.1) + (0.4)(-0.2) = -0.03 - 0.08 = -0.11$$
+
+$$w = \overrightarrow{v}\_{\text{cat}} \cdot \overrightarrow{v}\_{\text{on}} = (-0.3)(-0.1) + (0.4)(0.3) = 0.03 + 0.12 = 0.15$$
 
 Second, we pass these dot products through our sigmoid activation function:
+
 $$\sigma(u) = \dfrac{1}{1 + e^{-(-0.11)}} = \dfrac{1}{1 + e^{0.11}} \approx 0.47253$$
+
 $$\sigma(w) = \dfrac{1}{1 + e^{-0.15}} \approx 0.53743$$
 
 Third, we calculate the vector gradient with respect to the target word vector $\overrightarrow{v}_{\text{cat}}$:
 
 $$\begin{alignat*}{4}
 && \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{cat}}} &= (\sigma(u) - 1) \overrightarrow{v}_{\text{the}} + \sigma(w) \overrightarrow{v}_{\text{on}} && \\
-&& &= (0.47253 - 1) \begin{bmatrix} 0.1 \\ -0.2 \end{bmatrix} + (0.53743) \begin{bmatrix} -0.1 \\ 0.3 \end{bmatrix} && \text{Substitute computed values} \\
-&& &= -0.52747 \begin{bmatrix} 0.1 \\ -0.2 \end{bmatrix} + 0.53743 \begin{bmatrix} -0.1 \\ 0.3 \end{bmatrix} && \text{Simplify subtraction term} \\
-&& &= \begin{bmatrix} -0.05275 \\ 0.10549 \end{bmatrix} + \begin{bmatrix} -0.05374 \\ 0.16123 \end{bmatrix} && \text{Distribute scalars into vectors} \\
-&& &= \begin{bmatrix} -0.10649 \\ 0.26672 \end{bmatrix} \approx \begin{bmatrix} -0.1065 \\ 0.2667 \end{bmatrix} && \text{Sum elements and round}
+&& &= (0.47253 - 1) \begin{bmatrix} 0.1 \\
+                                   -0.2 \end{bmatrix} + (0.53743) \begin{bmatrix} -0.1 \\
+                                                                                   0.3 \end{bmatrix} && \text{Substitute computed values} \\
+&& &= -0.52747 \begin{bmatrix} 0.1 \\
+                               -0.2 \end{bmatrix} + 0.53743 \begin{bmatrix} -0.1 \\
+                                                                             0.3 \end{bmatrix} && \text{Simplify subtraction term} \\
+&& &= \begin{bmatrix} -0.05275 \\
+                       0.10549 \end{bmatrix} + \begin{bmatrix} -0.05374 \\
+                                                                0.16123 \end{bmatrix} && \text{Distribute scalars into vectors} \\
+&& &= \begin{bmatrix} -0.10649 \\
+                       0.26672 \end{bmatrix} \approx \begin{bmatrix} -0.1065 \\
+                                                                      0.2667 \end{bmatrix} && \text{Sum elements and round}
 \end{alignat*}$$
 
 Fourth, using a learning rate of $\eta = 0.1$, we perform our parameter update for $\overrightarrow{v}_{\text{cat}}$:
 
 $$\begin{alignat*}{4}
 && \overrightarrow{v}_{\text{cat}, t} &= \overrightarrow{v}_{\text{cat}, t-1} - \eta \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{cat}}} && \\
-&& &= \begin{bmatrix} -0.3 \\ 0.4 \end{bmatrix} - 0.1 \begin{bmatrix} -0.1065 \\ 0.2667 \end{bmatrix} && \text{Substitute numerical values} \\
-&& &= \begin{bmatrix} -0.3 \\ 0.4 \end{bmatrix} - \begin{bmatrix} -0.01065 \\ 0.02667 \end{bmatrix} && \text{Scale gradient by learning rate} \\
-&& &= \begin{bmatrix} -0.3 - (-0.01065) \\ 0.4 - 0.02667 \end{bmatrix} && \text{Formulate vector subtraction} \\
-&& &= \begin{bmatrix} -0.28935 \\ 0.37333 \end{bmatrix} && \text{Compute final updated vector}
+&& &= \begin{bmatrix} -0.3 \\
+                       0.4 \end{bmatrix} - 0.1 \begin{bmatrix} -0.1065 \\
+                                                                0.2667 \end{bmatrix} && \text{Substitute numerical values} \\
+&& &= \begin{bmatrix} -0.3 \\
+                       0.4 \end{bmatrix} - \begin{bmatrix} -0.01065 \\
+                                                            0.02667 \end{bmatrix} && \text{Scale gradient by learning rate} \\
+&& &= \begin{bmatrix} -0.3 - (-0.01065) \\
+                       0.4 - 0.02667 \end{bmatrix} && \text{Formulate vector subtraction} \\
+&& &= \begin{bmatrix} -0.28935 \\
+                       0.37333 \end{bmatrix} && \text{Compute final updated vector}
 \end{alignat*}$$
 
 By running this SGD update step, the embedding vector for our target word "cat" has been adjusted. If we recompute the dot product with the positive context word "the", we find:
+
 $$\overrightarrow{v}_{\text{cat}, t} \cdot \overrightarrow{v}_{\text{the}} = (-0.28935)(0.1) + (0.37333)(-0.2) = -0.028935 - 0.074666 = -0.103601$$
 
-Comparing this to our initial dot product of $-0.11$, the dot product has increased. This means the target vector has physically shifted closer to its true context word vector on the 2-dimensional coordinate space. Conversely, recomputing the dot product with our negative sample "on" reveals:
+Comparing this to our initial dot product of $-0.11$, the dot product has increased. This means the target vector has physically shifted closer to its true context word vector on the 2-dimensional coordinate space.
+
+Conversely, recomputing the dot product with our negative sample "on" reveals:
+
 $$\overrightarrow{v}_{\text{cat}, t} \cdot \overrightarrow{v}_{\text{on}} = (-0.28935)(-0.1) + (0.37333)(0.3) = 0.028935 + 0.111999 = 0.140934$$
 
 This is lower than our initial dot product of $0.15$, indicating that our target word has been successfully nudged away from the negative context vector.
