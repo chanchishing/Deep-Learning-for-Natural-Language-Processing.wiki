@@ -215,3 +215,293 @@ Mini-Batch Gradient Descent is the practical standard that balances the benefits
   * **High Hardware Efficiency**: Grouping multiple inputs into matrices allows us to process them simultaneously in parallel using GPU hardware acceleration, greatly speeding up training.
   * **Reduced Noise**: Averaging the gradient over $B$ samples filters out individual outlier noise, leading to smoother and more stable convergence compared to pure SGD.
   * **PyTorch Standard**: In PyTorch, the standard optimizer `torch.optim.SGD` is actually implemented as Mini-Batch Gradient Descent. If you want to run pure, single-sample Stochastic Gradient Descent in PyTorch, you simply set your data loader's batch size to exactly 1.
+
+# 3. Mathematical Walkthrough of SGD Hand Calculations
+
+This section provides complete, self-contained hand calculations of Stochastic Gradient Descent (SGD) for two foundational NLP tasks: a binary Logistic Regression classifier and a Skip-Gram model with Negative Sampling (SGNS). These examples show how raw input vectors are mathematically transformed, how errors are quantified, how partial derivatives are calculated, and how model parameters are updated.
+
+## 3.1. Hand-Worked Example 1: Logistic Regression Binary Classifier
+
+This example details a single SGD parameter update step for a logistic regression model. It demonstrates how a multi-variable input vector is processed to generate a prediction, how cross-entropy loss is computed, how the analytical gradient is calculated, and how the weights and bias are updated.
+
+### 3.1.1. Initial Parameters, Bias Vectorization, and Input Formulation
+
+In practical neural network implementations, the bias term is computationally treated as an additional weight. This is achieved by appending the bias $b$ to the end of the weight vector $\overrightarrow{w}$ and appending a constant $1.0$ to the end of the input vector $\overrightarrow{x}$. This mathematical reformulation allows the affine transformation $z = \overrightarrow{w} \cdot \overrightarrow{x} + b$ to be expressed as a single vector dot product.
+
+We define the model's initial parameters, weight vector $\overrightarrow{w}$ and bias $b$, as follows:
+
+$$\overrightarrow{w} = \begin{bmatrix} 2.5 \\
+                                       -5.0 \\
+                                       -1.2 \\
+                                       0.5 \\
+                                       2.0 \\
+                                       0.7 
+                       \end{bmatrix}, \quad b = 0.1$$
+
+For this single SGD update step, we process a single training example consisting of the feature vector $\overrightarrow{x}$ and its corresponding target binary gold label $y$:
+
+$$\overrightarrow{x} = \begin{bmatrix} 3.0 \\
+                                       2.0 \\
+                                       1.0 \\
+                                       3.0 \\
+                                       0.0 \\
+                                       4.15 \end{bmatrix}, \quad y = 1$$
+
+To execute vectorization, we construct the augmented weight vector $\overrightarrow{w}'$ and augmented input vector $\overrightarrow{x}'$:
+
+$$\overrightarrow{w}' = \begin{bmatrix} 2.5 \\
+                                       -5.0 \\
+                                       -1.2 \\
+                                        0.5 \\
+                                        2.0 \\
+                                        0.7 \\
+                                        0.1 \end{bmatrix}, \quad \overrightarrow{x}' = \begin{bmatrix} 3.0 \\
+                                                                                                       2.0 \\
+                                                                                                       1.0 \\
+                                                                                                       3.0 \\
+                                                                                                       0.0 \\
+                                                                                                      4.15 \\
+                                                                                                       1.0 \end{bmatrix}$$
+
+### 3.1.2. Forward Pass and Cross-Entropy Loss Computation
+
+The forward pass translates raw features into a class probability. We compute the pre-activation value $z$ using the dot product of our augmented vectors:
+
+$$\begin{alignat*}{4}
+&& z &= \overrightarrow{w}' \cdot \overrightarrow{x}' && \\
+&& &= w'_1 x'_1 + w'_2 x'_2 + w'_3 x'_3 + w'_4 x'_4 + w'_5 x'_5 + w'_6 x'_6 + b \cdot 1.0 && \text{Expand dot product} \\
+&& &= (2.5)(3.0) + (-5.0)(2.0) + (-1.2)(1.0) + (0.5)(3.0) + (2.0)(0.0) + (0.7)(4.15) + (0.1)(1.0) && \text{Substitute numerical values} \\
+&& &= 7.5 - 10.0 - 1.2 + 1.5 + 0.0 + 2.905 + 0.1 && \text{Compute individual terms} \\
+&& &= 0.805 && \text{Sum components}
+\end{alignat*}$$
+
+We pass the scalar $z = 0.805$ through the sigmoid activation function $\sigma(z)$ to compute the predicted class probability $\hat{y}$:
+
+$$\sigma(z) = \dfrac{1}{1 + e^{-z}}$$
+
+$$\hat{y} = \sigma(0.805) = \dfrac{1}{1 + e^{-0.805}} = \dfrac{1}{1 + 0.447085} \approx 0.6910$$
+
+In pen-and-paper hand calculations, we round this probability to two decimal places:
+
+$$\hat{y} \approx 0.69$$
+
+Since the gold label is $y = 1$, the cross-entropy loss $L$ is the negative log-probability of the correct class:
+
+$$L = -\log \hat{y} = -\log(0.69) \approx 0.3711$$
+
+### 3.1.3. Vector Gradient Derivation and Computation
+
+To calculate the gradient of the loss with respect to our augmented weight vector, we apply the calculus chain rule. Let $L$ be the cross-entropy loss, $\hat{y} = \sigma(z)$ be the model prediction, and $z = \overrightarrow{w}' \cdot \overrightarrow{x}'$ be the pre-activation dot product. For any individual weight parameter $w'_j$:
+
+$$\dfrac{\partial L}{\partial w'_j} = \dfrac{\partial L}{\partial \hat{y}} \cdot \dfrac{\partial \hat{y}}{\partial z} \cdot \dfrac{\partial z}{\partial w'_j}$$
+
+We derive each component of this derivative step-by-step:
+
+$$\begin{alignat*}{4}
+&& \dfrac{\partial L}{\partial \hat{y}} &= \dfrac{\partial}{\partial \hat{y}} \left[ -y \log \hat{y} - (1-y) \log(1-\hat{y}) \right] && \\
+&& &= -\dfrac{y}{\hat{y}} + \dfrac{1-y}{1-\hat{y}} && \text{Apply standard derivative of logarithms} \\
+&& &= \dfrac{-y(1-\hat{y}) + (1-y)\hat{y}}{\hat{y}(1-\hat{y})} && \text{Find a common denominator} \\
+&& &= \dfrac{-y + y\hat{y} + \hat{y} - y\hat{y}}{\hat{y}(1-\hat{y})} && \text{Expand terms in the numerator} \\
+&& &= \dfrac{\hat{y} - y}{\hat{y}(1-\hat{y})} && \text{Simplify numerator}
+\end{alignat*}$$
+
+Now, we derive the derivative of the sigmoid activation function $\hat{y} = \sigma(z)$:
+
+$$\begin{alignat*}{4}
+&& \dfrac{\partial \hat{y}}{\partial z} &= \dfrac{\partial}{\partial z} \left[ (1 + e^{-z})^{-1} \right] && \\
+&& &= -(1 + e^{-z})^{-2} \cdot (-e^{-z}) && \text{Apply power rule and chain rule} \\
+&& &= \dfrac{e^{-z}}{(1+e^{-z})^2} && \text{Reorganize as a positive fraction} \\
+&& &= \dfrac{1}{1+e^{-z}} \cdot \dfrac{e^{-z}}{1+e^{-z}} && \text{Split into product of two fractions} \\
+&& &= \dfrac{1}{1+e^{-z}} \cdot \left( 1 - \dfrac{1}{1+e^{-z}} \right) && \text{Rewrite right term} \\
+&& &= \hat{y}(1-\hat{y}) && \text{Substitute definition of } \hat{y}
+\end{alignat*}$$
+
+Finally, we compute the partial derivative of the pre-activation term $z$ with respect to a single weight parameter $w'_j$:
+
+$$\dfrac{\partial z}{\partial w'_j} = \dfrac{\partial}{\partial w'_j} \left( \sum\limits_{i=1}^{7} {w'}_i {x'}_i \right) = x'_j$$
+
+Now, we multiply these three partial derivatives together to get the full gradient of the loss with respect to $w'_j$:
+
+$$\begin{alignat*}{4}
+&& \dfrac{\partial L}{\partial w'_j} &= \dfrac{\partial L}{\partial \hat{y}} \cdot \dfrac{\partial \hat{y}}{\partial z} \cdot \dfrac{\partial z}{\partial w'_j} && \\
+&& &= \left( \dfrac{\hat{y} - y}{\hat{y}(1-\hat{y})} \right) \cdot \hat{y}(1-\hat{y}) \cdot x'_j \quad && \text{Substitute component derivatives} \\
+&& &= (\hat{y} - y)x'_j && \text{Cancel the term } \hat{y}(1-\hat{y})
+\end{alignat*}$$
+
+In vector form, the entire gradient vector with respect to the augmented weights is:
+
+$$\dfrac{\partial L}{\partial \overrightarrow{w}'} = (\hat{y} - y)\overrightarrow{x}'$$
+
+Substituting our numerical values $\hat{y} \approx 0.69$ and $y = 1$:
+
+$$\hat{y} - y = 0.69 - 1 = -0.31$$
+
+$$\dfrac{\partial L}{\partial \overrightarrow{w}'} = -0.31 \cdot \overrightarrow{x}' = -0.31 \cdot \begin{bmatrix} 3.0 \\
+                                                                                                                   2.0 \\
+                                                                                                                   1.0 \\
+                                                                                                                   3.0 \\
+                                                                                                                   0.0 \\
+                                                                                                                  4.15 \\
+                                                                                                                   1.0 \end{bmatrix} = \begin{bmatrix} -0.93 \\
+                -0.62 \\
+                -0.31 \\
+                -0.93 \\
+                  0.0 \\
+              -1.2865 \\
+                -0.31 \end{bmatrix}$$
+
+This gradient vector represents the direction of steepest ascent on the loss landscape.
+
+### 3.1.4. Parameter Update Execution
+
+Using a simplified learning rate of $\eta = 1.0$, we update our augmented weight vector by taking a step in the direction opposite to the gradient (the direction of steepest descent):
+
+$$\overrightarrow{w}'_{t} = \overrightarrow{w}'_{t-1} - \eta \dfrac{\partial L}{\partial \overrightarrow{w}'}$$
+
+$$\overrightarrow{w}'_{t} = \begin{bmatrix} 2.5 \\
+                                           -5.0 \\
+                                           -1.2 \\
+                                            0.5 \\
+                                            2.0 \\
+                                            0.7 \\
+                                            0.1 \end{bmatrix} - 1.0 \cdot \begin{bmatrix} -0.93 \\
+                                                                                          -0.62 \\
+                                                                                          -0.31 \\
+                                                                                          -0.93 \\
+                                                                                            0.0 \\
+                                                                                        -1.2865 \\
+                                                                                          -0.31 \end{bmatrix} = \begin{bmatrix} 3.43 \\
+                                                                                                                               -4.38 \\
+                                                                                                                               -0.89 \\
+                                                                                                                                1.43 \\
+                                                                                                                                 2.0 \\
+                                                                                                                              1.9865 \\
+                                                                                                                                0.41 \end{bmatrix}$$
+
+We de-vectorize this augmented vector back into our standard weights and bias terms:
+
+$$\overrightarrow{w}_{t} = \begin{bmatrix} 3.43 \\
+                                          -4.38 \\
+                                          -0.89 \\
+                                           1.43 \\
+                                            2.0 \\
+                                         1.9865 \end{bmatrix}, \quad b_{t} = 0.41$$
+
+These updated parameters have shifted to reduce the loss. If we run a second forward pass with these updated values, the predicted probability will be closer to the target $y = 1$.
+
+## 3.2. Hand-Worked Example 2: Skip-Gram Word Embeddings with Negative Sampling (SGNS)
+
+This example details how word representation vectors (word embeddings) are trained. We walk through corpus preprocessing, loss function formulation, gradient derivation, and vector updates for a target-context word pair using negative sampling.
+
+### 3.2.1. Corpus Tokenization and Target-Context Pair Generation
+
+We consider a toy training corpus consisting of a single sentence:
+$$\text{"The cat sat on the mat"}$$
+
+First, we tokenize the corpus to obtain our vocabulary and map each word to its sequence position:
+$$\text{Position } 0 \rightarrow \text{the}, \quad 1 \rightarrow \text{cat}, \quad 2 \rightarrow \text{sat}, \quad 3 \rightarrow \text{on}, \quad 4 \rightarrow \text{the}, \quad 5 \rightarrow \text{mat}$$
+
+With a window size of $1$ (considering one word to the left and one word to the right of each target word), we extract the following target-context pairs $(T, C)$:
+
+*   **Position 0 (the)**: Context is the next word (cat). Pair: $(T=\text{the}, C=\text{cat})$
+*   **Position 1 (cat)**: Contexts are previous (the) and next (sat). Pairs: $(T=\text{cat}, C=\text{the})$, $(T=\text{cat}, C=\text{sat})$
+*   **Position 2 (sat)**: Contexts are previous (cat) and next (on). Pairs: $(T=\text{sat}, C=\text{cat})$, $(T=\text{sat}, C=\text{on})$
+*   **Position 3 (on)**: Contexts are previous (sat) and next (the). Pairs: $(T=\text{on}, C=\text{sat})$, $(T=\text{on}, C=\text{the})$
+*   **Position 4 (the)**: Contexts are previous (on) and next (mat). Pairs: $(T=\text{the}, C=\text{on})$, $(T=\text{the}, C=\text{mat})$
+*   **Position 5 (mat)**: Context is the previous word (the). Pair: $(T=\text{mat}, C=\text{the})$
+
+The total set of training target-context pairs generated is:
+$$\text{Pairs} = \{(\text{the}, \text{cat}), (\text{cat}, \text{the}), (\text{cat}, \text{sat}), (\text{sat}, \text{cat}), (\text{sat}, \text{on}), (\text{on}, \text{sat}), (\text{on}, \text{the}), (\text{the}, \text{on}), (\text{the}, \text{mat}), (\text{mat}, \text{the})\}$$
+
+We construct $2$-dimensional embeddings for our vocabulary, initialized as:
+$$\overrightarrow{v}_{\text{the}} = \begin{bmatrix} 0.1 \\ -0.2 \end{bmatrix}, \quad \overrightarrow{v}_{\text{cat}} = \begin{bmatrix} -0.3 \\ 0.4 \end{bmatrix}, \quad \overrightarrow{v}_{\text{sat}} = \begin{bmatrix} 0.5 \\ 0.1 \end{bmatrix}, \quad \overrightarrow{v}_{\text{on}} = \begin{bmatrix} -0.1 \\ 0.3 \end{bmatrix}, \quad \overrightarrow{v}_{\text{mat}} = \begin{bmatrix} 0.2 \\ -0.4 \end{bmatrix}$$
+
+### 3.2.2. SGNS Objective Function and Negative Sampling
+
+For each positive target-context pair $(T, C)$, we select a negative sample $N$ representing a "wrong" context word. This transforms the classification task into binary classification (distinguishing the true context from random noise). 
+
+For the positive pair $(T = \text{cat}, C = \text{the})$, we randomly select $N = \text{on}$ as our negative context. We now have a training triple consisting of our target vector, positive context vector, and negative context vector:
+$$\overrightarrow{v}_{\text{target}} = \overrightarrow{v}_{\text{cat}}, \quad \overrightarrow{v}_{\text{context}} = \overrightarrow{v}_{\text{the}}, \quad \overrightarrow{v}_{\text{neg}} = \overrightarrow{v}_{\text{on}}$$
+
+The loss function $L$ for a single triple $(\overrightarrow{v}_{\text{target}}, \overrightarrow{v}_{\text{context}}, \overrightarrow{v}_{\text{neg}})$ is defined as:
+$$L = -\log \sigma(\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{context}}) - \log \sigma(-\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{neg}})$$
+
+This objective drives the dot product of the target and positive context words to be large (so that $\sigma(\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{context}}) \rightarrow 1$) and the dot product of the target and negative context words to be small (so that $\sigma(-\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{neg}}) \rightarrow 1$, meaning $\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{neg}} \rightarrow -\infty$).
+
+### 3.2.3. Gradient Formulations for Embedded Vectors
+
+To derive the analytical gradients of the loss function with respect to our three active embedding vectors, let us simplify notation by defining:
+$$u = \overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{context}} \quad \text{and} \quad w = \overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{neg}}$$
+
+This allows us to write the loss function as:
+$$L = -\log \sigma(u) - \log \sigma(-w)$$
+
+We compute the gradient with respect to $\overrightarrow{v}_{\text{target}}$:
+
+$$\begin{alignat*}{4}
+&& \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{target}}} &= \dfrac{\partial}{\partial \overrightarrow{v}_{\text{target}}} \left[ -\log \sigma(u) \right] + \dfrac{\partial}{\partial \overrightarrow{v}_{\text{target}}} \left[ -\log \sigma(-w) \right] && \\
+&& &= -\dfrac{1}{\sigma(u)} \cdot \sigma(u)(1 - \sigma(u)) \cdot \dfrac{\partial u}{\partial \overrightarrow{v}_{\text{target}}} - \dfrac{1}{\sigma(-w)} \cdot \sigma(-w)(1 - \sigma(-w)) \cdot \dfrac{\partial (-w)}{\partial \overrightarrow{v}_{\text{target}}} \quad && \text{Apply derivative of } \log \sigma(z) \\
+&& &= -(1 - \sigma(u)) \cdot \overrightarrow{v}_{\text{context}} - (1 - \sigma(-w)) \cdot (-\overrightarrow{v}_{\text{neg}}) && \text{Compute partial vector derivatives} \\
+&& &= (\sigma(u) - 1) \overrightarrow{v}_{\text{context}} + (1 - (1 - \sigma(w))) \overrightarrow{v}_{\text{neg}} && \text{Use identity } \sigma(-w) = 1 - \sigma(w) \\
+&& &= (\sigma(u) - 1) \overrightarrow{v}_{\text{context}} + \sigma(w) \overrightarrow{v}_{\text{neg}} && \text{Combine and simplify terms}
+\end{alignat*}$$
+
+Next, we compute the gradient with respect to the positive context vector $\overrightarrow{v}_{\text{context}}$:
+
+$$\begin{alignat*}{4}
+&& \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{context}}} &= \dfrac{\partial}{\partial \overrightarrow{v}_{\text{context}}} \left[ -\log \sigma(u) \right] && \\
+&& &= -\dfrac{1}{\sigma(u)} \cdot \sigma(u)(1 - \sigma(u)) \cdot \dfrac{\partial u}{\partial \overrightarrow{v}_{\text{context}}} \quad && \text{Apply derivative of log-sigmoid} \\
+&& &= (\sigma(u) - 1) \overrightarrow{v}_{\text{target}} && \text{Compute vector derivative and simplify}
+\end{alignat*}$$
+
+Finally, we compute the gradient with respect to the negative context vector $\overrightarrow{v}_{\text{neg}}$:
+
+$$\begin{alignat*}{4}
+&& \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{neg}}} &= \dfrac{\partial}{\partial \overrightarrow{v}_{\text{neg}}} \left[ -\log \sigma(-w) \right] && \\
+&& &= -\dfrac{1}{\sigma(-w)} \cdot \sigma(-w)(1 - \sigma(-w)) \cdot \dfrac{\partial (-w)}{\partial \overrightarrow{v}_{\text{neg}}} \quad && \text{Apply derivative of log-sigmoid} \\
+&& &= -(1 - \sigma(-w)) \cdot (-\overrightarrow{v}_{\text{target}}) && \text{Compute vector derivative} \\
+&& &= (1 - (1 - \sigma(w))) \overrightarrow{v}_{\text{target}} && \text{Apply identity } \sigma(-w) = 1 - \sigma(w) \\
+&& &= \sigma(w) \overrightarrow{v}_{\text{target}} && \text{Simplify terms}
+\end{alignat*}$$
+
+### 3.2.4. Step-by-Step Parameter Update
+
+We now execute one step of SGD for the target vector $\overrightarrow{v}_{\text{cat}}$ using our computed active vectors:
+$$\overrightarrow{v}_{\text{cat}} = \begin{bmatrix} -0.3 \\ 0.4 \end{bmatrix}, \quad \overrightarrow{v}_{\text{the}} = \begin{bmatrix} 0.1 \\ -0.2 \end{bmatrix}, \quad \overrightarrow{v}_{\text{on}} = \begin{bmatrix} -0.1 \\ 0.3 \end{bmatrix}$$
+
+First, we compute the pre-activation scalars $u$ and $w$:
+$$u = \overrightarrow{v}_{\text{cat}} \cdot \overrightarrow{v}_{\text{the}} = (-0.3)(0.1) + (0.4)(-0.2) = -0.03 - 0.08 = -0.11$$
+$$w = \overrightarrow{v}_{\text{cat}} \cdot \overrightarrow{v}_{\text{on}} = (-0.3)(-0.1) + (0.4)(0.3) = 0.03 + 0.12 = 0.15$$
+
+Second, we pass these dot products through our sigmoid activation function:
+$$\sigma(u) = \dfrac{1}{1 + e^{-(-0.11)}} = \dfrac{1}{1 + e^{0.11}} \approx 0.47253$$
+$$\sigma(w) = \dfrac{1}{1 + e^{-0.15}} \approx 0.53743$$
+
+Third, we calculate the vector gradient with respect to the target word vector $\overrightarrow{v}_{\text{cat}}$:
+
+$$\begin{alignat*}{4}
+&& \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{cat}}} &= (\sigma(u) - 1) \overrightarrow{v}_{\text{the}} + \sigma(w) \overrightarrow{v}_{\text{on}} && \\
+&& &= (0.47253 - 1) \begin{bmatrix} 0.1 \\ -0.2 \end{bmatrix} + (0.53743) \begin{bmatrix} -0.1 \\ 0.3 \end{bmatrix} && \text{Substitute computed values} \\
+&& &= -0.52747 \begin{bmatrix} 0.1 \\ -0.2 \end{bmatrix} + 0.53743 \begin{bmatrix} -0.1 \\ 0.3 \end{bmatrix} && \text{Simplify subtraction term} \\
+&& &= \begin{bmatrix} -0.05275 \\ 0.10549 \end{bmatrix} + \begin{bmatrix} -0.05374 \\ 0.16123 \end{bmatrix} && \text{Distribute scalars into vectors} \\
+&& &= \begin{bmatrix} -0.10649 \\ 0.26672 \end{bmatrix} \approx \begin{bmatrix} -0.1065 \\ 0.2667 \end{bmatrix} && \text{Sum elements and round}
+\end{alignat*}$$
+
+Fourth, using a learning rate of $\eta = 0.1$, we perform our parameter update for $\overrightarrow{v}_{\text{cat}}$:
+
+$$\begin{alignat*}{4}
+&& \overrightarrow{v}_{\text{cat}, t} &= \overrightarrow{v}_{\text{cat}, t-1} - \eta \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{cat}}} && \\
+&& &= \begin{bmatrix} -0.3 \\ 0.4 \end{bmatrix} - 0.1 \begin{bmatrix} -0.1065 \\ 0.2667 \end{bmatrix} && \text{Substitute numerical values} \\
+&& &= \begin{bmatrix} -0.3 \\ 0.4 \end{bmatrix} - \begin{bmatrix} -0.01065 \\ 0.02667 \end{bmatrix} && \text{Scale gradient by learning rate} \\
+&& &= \begin{bmatrix} -0.3 - (-0.01065) \\ 0.4 - 0.02667 \end{bmatrix} && \text{Formulate vector subtraction} \\
+&& &= \begin{bmatrix} -0.28935 \\ 0.37333 \end{bmatrix} && \text{Compute final updated vector}
+\end{alignat*}$$
+
+By running this SGD update step, the embedding vector for our target word "cat" has been adjusted. If we recompute the dot product with the positive context word "the", we find:
+$$\overrightarrow{v}_{\text{cat}, t} \cdot \overrightarrow{v}_{\text{the}} = (-0.28935)(0.1) + (0.37333)(-0.2) = -0.028935 - 0.074666 = -0.103601$$
+
+Comparing this to our initial dot product of $-0.11$, the dot product has increased. This means the target vector has physically shifted closer to its true context word vector on the 2-dimensional coordinate space. Conversely, recomputing the dot product with our negative sample "on" reveals:
+$$\overrightarrow{v}_{\text{cat}, t} \cdot \overrightarrow{v}_{\text{on}} = (-0.28935)(-0.1) + (0.37333)(0.3) = 0.028935 + 0.111999 = 0.140934$$
+
+This is lower than our initial dot product of $0.15$, indicating that our target word has been successfully nudged away from the negative context vector.
+
