@@ -396,9 +396,11 @@ This example details how word representation vectors (word embeddings) are train
 ### 3.2.1. Corpus Tokenization and Target-Context Pair Generation
 
 We consider a toy training corpus consisting of a single sentence:
+
 $$\text{"The cat sat on the mat"}$$
 
 First, we tokenize the corpus to obtain our vocabulary and map each word to its sequence position:
+
 $$\text{Position } 0 \rightarrow \text{the}, \quad 1 \rightarrow \text{cat}, \quad 2 \rightarrow \text{sat}, \quad 3 \rightarrow \text{on}, \quad 4 \rightarrow \text{the}, \quad 5 \rightarrow \text{mat}$$
 
 With a window size of $1$ (considering one word to the left and one word to the right of each target word), we extract the following target-context pairs $(T, C)$:
@@ -411,32 +413,43 @@ With a window size of $1$ (considering one word to the left and one word to the 
 *   **Position 5 (mat)**: Context is the previous word (the). Pair: $(T=\text{mat}, C=\text{the})$
 
 The total set of training target-context pairs generated is:
+
 $$\text{Pairs} = \{(\text{the}, \text{cat}), (\text{cat}, \text{the}), (\text{cat}, \text{sat}), (\text{sat}, \text{cat}), (\text{sat}, \text{on}), (\text{on}, \text{sat}), (\text{on}, \text{the}), (\text{the}, \text{on}), (\text{the}, \text{mat}), (\text{mat}, \text{the})\}$$
 
 We construct $2$-dimensional embeddings for our vocabulary, initialized as:
-$$\overrightarrow{v}_{\text{the}} = \begin{bmatrix} 0.1 \\ -0.2 \end{bmatrix}, \quad \overrightarrow{v}_{\text{cat}} = \begin{bmatrix} -0.3 \\ 0.4 \end{bmatrix}, \quad \overrightarrow{v}_{\text{sat}} = \begin{bmatrix} 0.5 \\ 0.1 \end{bmatrix}, \quad \overrightarrow{v}_{\text{on}} = \begin{bmatrix} -0.1 \\ 0.3 \end{bmatrix}, \quad \overrightarrow{v}_{\text{mat}} = \begin{bmatrix} 0.2 \\ -0.4 \end{bmatrix}$$
+
+$$\overrightarrow{v}_{\text{the}} = \begin{bmatrix} 0.1 \\
+                                                   -0.2 \end{bmatrix}, \quad \overrightarrow{v}_{\text{cat}} = \begin{bmatrix} -0.3 \\
+                                                                                                                                0.4 \end{bmatrix}, \quad \overrightarrow{v}_{\text{sat}} = \begin{bmatrix} 0.5 \\
+                                                                       0.1 \end{bmatrix}, \quad \overrightarrow{v}_{\text{on}} = \begin{bmatrix} -0.1 \\
+                 0.3 \end{bmatrix}, \quad \overrightarrow{v}_{\text{mat}} = \begin{bmatrix} 0.2 \\
+                                                                                           -0.4 \end{bmatrix}$$
 
 ### 3.2.2. SGNS Objective Function and Negative Sampling
 
 For each positive target-context pair $(T, C)$, we select a negative sample $N$ representing a "wrong" context word. This transforms the classification task into binary classification (distinguishing the true context from random noise). 
 
 For the positive pair $(T = \text{cat}, C = \text{the})$, we randomly select $N = \text{on}$ as our negative context. We now have a training triple consisting of our target vector, positive context vector, and negative context vector:
+
 $$\overrightarrow{v}_{\text{target}} = \overrightarrow{v}_{\text{cat}}, \quad \overrightarrow{v}_{\text{context}} = \overrightarrow{v}_{\text{the}}, \quad \overrightarrow{v}_{\text{neg}} = \overrightarrow{v}_{\text{on}}$$
 
-The loss function $L$ for a single triple $(\overrightarrow{v}_{\text{target}}, \overrightarrow{v}_{\text{context}}, \overrightarrow{v}_{\text{neg}})$ is defined as:
-$$L = -\log \sigma(\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{context}}) - \log \sigma(-\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{neg}})$$
+The loss function $L$ for a single triple $(\overrightarrow{v}\_{\text{target}}, \overrightarrow{v}\_{\text{context}}, \overrightarrow{v}\_{\text{neg}})$ is defined as:
 
-This objective drives the dot product of the target and positive context words to be large (so that $\sigma(\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{context}}) \rightarrow 1$) and the dot product of the target and negative context words to be small (so that $\sigma(-\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{neg}}) \rightarrow 1$, meaning $\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{neg}} \rightarrow -\infty$).
+$$L = -\log~\sigma(\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{context}}) - \log~\sigma(-\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{neg}})$$
+
+This objective drives the dot product of the target and positive context words to be large (so that $\sigma(\overrightarrow{v}\_{\text{target}} \cdot \overrightarrow{v}\_{\text{context}}) \rightarrow 1$) and the dot product of the target and negative context words to be small (so that $\sigma(-\overrightarrow{v}\_{\text{target}} \cdot \overrightarrow{v}\_{\text{neg}}) \rightarrow 1$, meaning $\overrightarrow{v}\_{\text{target}} \cdot \overrightarrow{v}\_{\text{neg}} \rightarrow -\infty$).
 
 ### 3.2.3. Gradient Formulations for Embedded Vectors
 
 To derive the analytical gradients of the loss function with respect to our three active embedding vectors, let us simplify notation by defining:
-$$u = \overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{context}} \quad \text{and} \quad w = \overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{\text{neg}}$$
+
+$$u = \overrightarrow{v}\_{\text{target}} \cdot \overrightarrow{v}\_{\text{context}} \quad \text{and} \quad w = \overrightarrow{v}\_{\text{target}} \cdot \overrightarrow{v}\_{\text{neg}}$$
 
 This allows us to write the loss function as:
+
 $$L = -\log \sigma(u) - \log \sigma(-w)$$
 
-We compute the gradient with respect to $\overrightarrow{v}_{\text{target}}$:
+We compute the gradient with respect to $\overrightarrow{v}\_{\text{target}}$:
 
 $$\begin{alignat*}{4}
 && \dfrac{\partial L}{\partial \overrightarrow{v}_{\text{target}}} &= \dfrac{\partial}{\partial \overrightarrow{v}_{\text{target}}} \left[ -\log \sigma(u) \right] + \dfrac{\partial}{\partial \overrightarrow{v}_{\text{target}}} \left[ -\log \sigma(-w) \right] && \\
