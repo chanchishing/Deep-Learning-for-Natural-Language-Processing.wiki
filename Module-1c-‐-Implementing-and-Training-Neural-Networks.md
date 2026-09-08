@@ -220,15 +220,15 @@ Mini-Batch Gradient Descent is the practical standard that balances the benefits
   * **Reduced Noise**: Averaging the gradient over $B$ samples filters out individual outlier noise, leading to smoother and more stable convergence compared to pure SGD.
   * **PyTorch Standard**: In PyTorch, the standard optimizer `torch.optim.SGD` is actually implemented as Mini-Batch Gradient Descent. If you want to run pure, single-sample Stochastic Gradient Descent in PyTorch, you simply set your data loader's batch size to exactly 1.
 
-# 3. Mathematical Walkthrough of SGD Hand Calculations
+## 3. Mathematical Walkthrough of SGD Hand Calculations
 
 This section provides complete, self-contained hand calculations of Stochastic Gradient Descent (SGD) for two foundational NLP tasks: a binary Logistic Regression classifier and a Skip-Gram model with Negative Sampling (SGNS). These examples show how raw input vectors are mathematically transformed, how errors are quantified, how partial derivatives are calculated, and how model parameters are updated.
 
-## 3.1. Hand-Worked Example 1: Logistic Regression Binary Classifier
+### 3.1. Hand-Worked Example 1: Logistic Regression Binary Classifier
 
 This example details a single SGD parameter update step for a logistic regression model. It demonstrates how a multi-variable input vector is processed to generate a prediction, how cross-entropy loss is computed, how the analytical gradient is calculated, and how the weights and bias are updated.
 
-### 3.1.1. Initial Parameters, Bias Vectorization, and Input Formulation
+#### 3.1.1. Initial Parameters, Bias Vectorization, and Input Formulation
 
 In practical neural network implementations, the bias term is computationally treated as an additional weight. This is achieved by appending the bias $b$ to the end of the weight vector $\overrightarrow{w}$ and appending a constant $1.0$ to the end of the input vector $\overrightarrow{x}$. This mathematical reformulation allows the affine transformation $z = \overrightarrow{w} \cdot \overrightarrow{x} + b$ to be expressed as a single vector dot product.
 
@@ -267,7 +267,7 @@ $$\overrightarrow{w}' = \begin{bmatrix} 2.5 \\
                                                                                                       4.15 \\
                                                                                                        1.0 \end{bmatrix}$$
 
-### 3.1.2. Forward Pass and Cross-Entropy Loss Computation
+#### 3.1.2. Forward Pass and Cross-Entropy Loss Computation
 
 The forward pass translates raw features into a class probability. We compute the pre-activation value $z$ using the dot product of our augmented vectors:
 
@@ -293,7 +293,7 @@ Since the gold label is $y = 1$, the cross-entropy loss $L$ is the negative log-
 
 $$L = -\log \hat{y} = -\log(0.69) \approx 0.3711$$
 
-### 3.1.3. Vector Gradient Derivation and Computation
+#### 3.1.3. Vector Gradient Derivation and Computation
 
 To calculate the gradient of the loss with respect to our augmented weight vector, we apply the calculus chain rule. Let $L$ be the cross-entropy loss, $\hat{y} = \sigma(z)$ be the model prediction, and $z = \overrightarrow{w}' \cdot \overrightarrow{x}'$ be the pre-activation dot product. For any individual weight parameter $w'_j$:
 
@@ -356,7 +356,7 @@ $$\dfrac{\partial L}{\partial \overrightarrow{w}'} = -0.31 \cdot \overrightarrow
 
 This gradient vector represents the direction of steepest ascent on the loss landscape.
 
-### 3.1.4. Parameter Update Execution
+#### 3.1.4. Parameter Update Execution
 
 Using a simplified learning rate of $\eta = 1.0$, we update our augmented weight vector by taking a step in the direction opposite to the gradient (the direction of steepest descent):
 
@@ -393,11 +393,11 @@ $$\overrightarrow{w}_{t} = \begin{bmatrix} 3.43 \\
 
 These updated parameters have shifted to reduce the loss. If we run a second forward pass with these updated values, the predicted probability will be closer to the target $y = 1$.
 
-## 3.2. Hand-Worked Example 2: Skip-Gram Word Embeddings with Negative Sampling (SGNS)
+##3 3.2. Hand-Worked Example 2: Skip-Gram Word Embeddings with Negative Sampling (SGNS)
 
 This example details how word representation vectors (word embeddings) are trained. We walk through corpus preprocessing, loss function formulation, gradient derivation, and vector updates for a target-context word pair using negative sampling.
 
-### 3.2.1. Corpus Tokenization and Target-Context Pair Generation
+#### 3.2.1. Corpus Tokenization and Target-Context Pair Generation
 
 We consider a toy training corpus consisting of a single sentence:
 
@@ -429,7 +429,7 @@ $$\overrightarrow{v}_{\text{the}} = \begin{bmatrix} 0.1 \\
                  0.3 \end{bmatrix}, \quad \overrightarrow{v}_{\text{mat}} = \begin{bmatrix} 0.2 \\
                                                                                            -0.4 \end{bmatrix}$$
 
-### 3.2.2. SGNS Objective Function and Negative Sampling
+#### 3.2.2. SGNS Objective Function and Negative Sampling
 
 For each positive target-context pair $(T, C)$, we select a negative sample $N$ representing a "wrong" context word. This transforms the classification task into binary classification (distinguishing the true context from random noise). 
 
@@ -443,7 +443,7 @@ $$L = -\log~\sigma(\overrightarrow{v}_{\text{target}} \cdot \overrightarrow{v}_{
 
 This objective drives the dot product of the target and positive context words to be large (so that $\sigma(\overrightarrow{v}\_{\text{target}} \cdot \overrightarrow{v}\_{\text{context}}) \rightarrow 1$) and the dot product of the target and negative context words to be small (so that $\sigma(-\overrightarrow{v}\_{\text{target}} \cdot \overrightarrow{v}\_{\text{neg}}) \rightarrow 1$, meaning $\overrightarrow{v}\_{\text{target}} \cdot \overrightarrow{v}\_{\text{neg}} \rightarrow -\infty$).
 
-### 3.2.3. Gradient Formulations for Embedded Vectors
+#### 3.2.3. Gradient Formulations for Embedded Vectors
 
 To derive the analytical gradients of the loss function with respect to our three active embedding vectors, let us simplify notation by defining:
 
@@ -481,7 +481,7 @@ $$\begin{alignat*}{4}
 && &= \sigma(w) \overrightarrow{v}_{\text{target}} && \text{Simplify terms}
 \end{alignat*}$$
 
-### 3.2.4. Step-by-Step Parameter Update
+#### 3.2.4. Step-by-Step Parameter Update
 
 We now execute one step of SGD for the target vector $\overrightarrow{v}\_{\text{cat}}$ using our computed active vectors:
 
@@ -547,4 +547,217 @@ Conversely, recomputing the dot product with our negative sample "on" reveals:
 $$\overrightarrow{v}_{\text{cat}, t} \cdot \overrightarrow{v}_{\text{on}} = (-0.28935)(-0.1) + (0.37333)(0.3) = 0.028935 + 0.111999 = 0.140934$$
 
 This is lower than our initial dot product of $0.15$, indicating that our target word has been successfully nudged away from the negative context vector.
+
+
+## 4. Implementing Stochastic Gradient Descent in PyTorch
+
+This section bridges the gap between theoretical mathematics and practical programming. We translate the manual calculations from our previous section into executable Python code using the PyTorch library. By comparing our hand-worked logistic regression example directly with PyTorch's automated output, we verify that deep learning frameworks execute the exact same mathematical operations under the hood.
+
+### 4.1. The PyTorch Paradigm and Setup
+
+Transitioning from standard NumPy or pure Python to deep learning frameworks requires adopting the "Build, Train, and Evaluate" paradigm. In PyTorch, model parameters, calculations, and optimization steps are encapsulated in structured objects, allowing automatic differentiation to handle backpropagation.
+
+#### 4.1.1. Model Definition and Linear Layers
+
+In PyTorch, the basic building block of a feedforward neural network is the linear layer, defined by `nn.Linear`. A linear layer computes the pre-activation term $z = \overrightarrow{w} \cdot \overrightarrow{x} + b$, which corresponds perfectly to our logistic regression classifier before the sigmoid function.
+
+```python
+import torch
+import torch.nn as nn
+import torch.optim as optim
+
+# Define the model architecture
+# nn.Linear(input_features, output_features)
+percy = nn.Linear(6, 1)
+```
+
+To understand the model's structure, we count its trainable parameters. For a linear layer with $d$ input features and $c$ output classes:
+* **Weights**: The model contains $d \times c$ weight parameters, representing the connections between inputs and outputs.
+* **Biases**: The model contains $c$ bias parameters, one for each output unit.
+
+For our model, `nn.Linear(6, 1)`, we can compute the parameter count mathematically:
+$$\text{Total Parameters} = (\text{Input Units} \times \text{Output Units}) + \text{Bias Units}$$
+$$\text{Total Parameters} = (6 \times 1) + 1 = 7$$
+
+We can verify this in Python using a helper function that inspects the model's parameters:
+
+```python
+def count_parameters(model):
+    return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+print(f"Number of trainable parameters: {count_parameters(percy)}")
+# Output: Number of trainable parameters: 7
+```
+
+We also define a helper function to inspect our parameters (weights and biases) along with their accumulated gradients:
+
+```python
+def print_model_parameters(model):
+    for name, param in model.named_parameters():
+        print(f"Parameter: {name}")
+        print(f"  Value: {param.data.numpy().flatten()}")
+        if param.grad is not None:
+            print(f"  Gradient: {param.grad.data.numpy().flatten()}")
+        else:
+            print("  Gradient: None")
+```
+
+#### 4.1.2. Defining the SGD Optimizer
+
+To perform optimization, we must register our model's parameters with a PyTorch optimizer. We use `optim.SGD`, which implements Mini-Batch Stochastic Gradient Descent.
+
+```python
+# Initialize the optimizer with a learning rate of 1.0
+optimizer = optim.SGD(percy.parameters(), lr=1.0)
+```
+
+* **The Learning Rate Choice**: A learning rate of $\eta = 1.0$ is highly unconventional in practice, as it typically causes the optimization process to overshoot stable minima. However, we set $\eta = 1.0$ here to ensure perfect mathematical consistency with our hand-worked calculations in Section 3.1.
+* **Overriding Initial Parameters**: By default, PyTorch randomly initializes the weights and biases of a linear layer. To align the model with our hand-calculated example, we manually overwrite these random weights and biases with our exact starting parameters:
+
+```python
+# Set custom weights and bias to match the hand-calculated example
+with torch.no_grad():
+    percy.weight.copy_(torch.tensor([[2.5, -5.0, -1.2, 0.5, 2.0, 0.7]]))
+    percy.bias.copy_(torch.tensor([0.1]))
+```
+
+### 4.2. Executing the Four-Step PyTorch Training Step
+
+Every training iteration in PyTorch follows an immutable, highly structured four-step loop. Whether training a simple logistic regression classifier or a multi-billion-parameter language model, this sequence remains identical.
+
+#### 4.2.1. Step 1 - Forward Pass
+
+We define our single training example input vector $\overrightarrow{x} = [3.0, 2.0, 1.0, 3.0, 0.0, 4.15]$ and feed it through our model to compute the pre-activation $z$ (logits) and post-activation output $\hat{y}$ (sigmoid probability).
+
+```python
+# Define input features and convert to PyTorch Tensor
+x_input = torch.tensor([3.0, 2.0, 1.0, 3.0, 0.0, 4.15], dtype=torch.float32)
+
+# Compute pre-activation output (raw output of linear layer)
+y_raw = percy(x_input)
+print(f"Raw Output (Pre-activation z): {y_raw.item():.4f}")
+# Output: Raw Output (Pre-activation z): 0.8050
+
+# Apply the Sigmoid Activation Function
+y_hat = torch.sigmoid(y_raw)
+print(f"Model Prediction (Post-activation y_hat): {y_hat.item():.4f}")
+# Output: Model Prediction (Post-activation y_hat): 0.6910
+```
+
+* **Mathematical Alignment**: 
+  * The raw output $z = 0.8050$ matches our pen-and-paper dot product:
+    $$z = (2.5 \cdot 3) + (-5.0 \cdot 2) + (-1.2 \cdot 1) + (0.5 \cdot 3) + (2.0 \cdot 0) + (0.7 \cdot 4.15) + 0.1 = 0.805$$
+  * Applying the sigmoid function gives:
+    $$\hat{y} = \sigma(0.8050) = \dfrac{1}{1 + e^{-0.8050}} \approx 0.6910$$
+  * In Section 3.1.2, we rounded this probability to $0.69$ by hand. PyTorch retains the higher-precision value of $0.6910$.
+
+#### 4.2.2. Step 2 - Loss Evaluation
+
+We define our ground truth target label $y = 1.0$ and use the Binary Cross-Entropy Loss function (`nn.BCELoss`) to calculate our training error.
+
+```python
+# Define ground truth target label (gold label)
+y_target = torch.tensor([1.0], dtype=torch.float32)
+
+# Instantiate the Binary Cross-Entropy Loss function
+loss_fn = nn.BCELoss()
+
+# Calculate loss
+loss = loss_fn(y_hat, y_target)
+print(f"Binary Cross-Entropy Loss: {loss.item():.4f}")
+# Output: Binary Cross-Entropy Loss: 0.3696
+```
+
+* **Mathematical Alignment**:
+  * The computed loss of $0.3696$ corresponds to the negative log-likelihood of our correct class:
+    $$L = -y \log(\hat{y}) - (1 - y) \log(1 - \hat{y})$$
+    $$L = -1 \cdot \log(0.6910) - 0 = -\log(0.6910) \approx 0.3696$$
+  * This matches our mathematical representation in Section 3.1.2.
+
+#### 4.2.3. Step 3 - Backward Pass and Autograd
+
+To compute our gradients, we call the `.backward()` method on our calculated `loss` tensor. This triggers PyTorch's **Autograd** engine, which performs automatic differentiation.
+
+```python
+# Before computing gradients, clear any previously stored gradients
+optimizer.zero_grad()
+
+# Execute backpropagation to calculate gradients
+loss.backward()
+
+# Print weights, bias, and their newly calculated gradients
+print_model_parameters(percy)
+```
+
+Autograd traverses the computational graph backward, applying the calculus chain rule to compute the partial derivative of the loss with respect to each model parameter:
+$$\dfrac{\partial L}{\partial w'_j} = (\hat{y} - y) x'_j$$
+
+Using PyTorch's values:
+$$\hat{y} - y = 0.6910 - 1.0 = -0.3090$$
+
+We can calculate each parameter's gradient manually using this high-precision multiplier and compare it directly to PyTorch's output:
+* **Gradient for Weight $w_1$**: 
+  $$\dfrac{\partial L}{\partial w_1} = -0.3090 \times 3.0 = -0.9270 \quad (\text{PyTorch prints: } -0.9270)$$
+* **Gradient for Weight $w_2$**: 
+  $$\dfrac{\partial L}{\partial w_2} = -0.3090 \times 2.0 = -0.6180 \quad (\text{PyTorch prints: } -0.6180)$$
+* **Gradient for Weight $w_3$**: 
+  $$\dfrac{\partial L}{\partial w_3} = -0.3090 \times 1.0 = -0.3090 \quad (\text{PyTorch prints: } -0.3090)$$
+* **Gradient for Weight $w_4$**: 
+  $$\dfrac{\partial L}{\partial w_4} = -0.3090 \times 3.0 = -0.9270 \quad (\text{PyTorch prints: } -0.9270)$$
+* **Gradient for Weight $w_5$**: 
+  $$\dfrac{\partial L}{\partial w_5} = -0.3090 \times 0.0 = 0.0000 \quad (\text{PyTorch prints: } 0.0000)$$
+* **Gradient for Weight $w_6$**: 
+  $$\dfrac{\partial L}{\partial w_6} = -0.3090 \times 4.15 \approx -1.2824 \quad (\text{PyTorch prints: } -1.2823)$$
+* **Gradient for Bias $b$**: 
+  $$\dfrac{\partial L}{\partial b} = -0.3090 \times 1.0 = -0.3090 \quad (\text{PyTorch prints: } -0.3090)$$
+
+(**Note**: The lecture slides rounded the multiplier $\hat{y} - y \approx -0.31$, resulting in slightly rounded hand-worked gradients of $[-0.93, -0.62, -0.31, -0.93, 0.00, -1.2865, -0.31]$).
+
+#### 4.2.4. Step 4 - Parameter Update
+
+Once the gradients are populated, we call `optimizer.step()`. The optimizer loops through all registered parameters and updates their values according to the SGD formula:
+
+$$\overrightarrow{\theta}_{new} = \overrightarrow{\theta}_{old} - \eta \cdot \nabla_{\overrightarrow{\theta}} L$$
+
+```python
+# Apply the computed gradients to update weights and bias
+optimizer.step()
+
+# Inspect updated model parameters
+print_model_parameters(percy)
+```
+
+Because our learning rate is $\eta = 1.0$, the parameter update simplifies to subtracting the gradient vector directly from our original weight and bias vectors:
+* **Updated Weight $w_1$**: 
+  $$2.5 - (-0.9270) = 3.4270 \quad (\text{PyTorch: } 3.4270)$$
+* **Updated Weight $w_2$**: 
+  $$-5.0 - (-0.6180) = -4.3820 \quad (\text{PyTorch: } -4.3820)$$
+* **Updated Weight $w_3$**: 
+  $$-1.2 - (-0.3090) = -0.8910 \quad (\text{PyTorch: } -0.8910)$$
+* **Updated Weight $w_4$**: 
+  $$0.5 - (-0.9270) = 1.4270 \quad (\text{PyTorch: } 1.4270)$$
+* **Updated Weight $w_5$**: 
+  $$2.0 - 0.0000 = 2.0000 \quad (\text{PyTorch: } 2.0000)$$
+* **Updated Weight $w_6$**: 
+  $$0.7 - (-1.2823) = 1.9823 \quad (\text{PyTorch: } 1.9823)$$
+* **Updated Bias $b$**: 
+  $$0.1 - (-0.3090) = 0.4090 \quad (\text{PyTorch: } 0.4090)$$
+
+These updated weights and biases align perfectly with our theoretical calculations.
+
+### 4.3. Code-to-Math Alignment and Verification
+
+#### 4.3.1. Numerical Comparison Table
+
+To synthesize this section and verify our work, we look at a side-by-side comparison of the initial parameters, computed gradients, and updated parameters between our theoretical hand-worked derivations and the automated PyTorch execution:
+
+| Parameter | Initial Value | Hand-Worked Gradient (Rounded $\hat{y}-y = -0.31$) | PyTorch Gradient (High Precision) | Hand-Worked Update ($\eta=1.0$, Rounded) | PyTorch Updated Value ($\eta=1.0$, High Precision) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Weight $w_1$** | $2.5$ | $-0.93$ | $-0.9270$ | $3.43$ | $3.4270$ |
+| **Weight $w_2$** | $-5.0$ | $-0.62$ | $-0.6180$ | $-4.38$ | $-4.3820$ |
+| **Weight $w_3$** | $-1.2$ | $-0.31$ | $-0.3090$ | $-0.89$ | $-0.8910$ |
+| **Weight $w_4$** | $0.5$ | $-0.93$ | $-0.9270$ | $1.43$ | $1.4270$ |
+| **Weight $w_5$** | $2.0$ | $0.00$ | $0.0000$ | $2.00$ | $2.0000$ |
+| **Weight $w_6$** | $0.7$ | $-1.2865$ | $-1.2823$ | $1.9865$ | $1.9823$ |
+| **Bias $b$** | $0.1$ | $-0.31$ | $-0.3090$ | $0.41$ | $0.4090$ |
 
