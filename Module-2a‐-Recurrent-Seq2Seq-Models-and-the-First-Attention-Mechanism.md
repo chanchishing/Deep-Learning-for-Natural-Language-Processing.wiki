@@ -529,6 +529,41 @@ Building an attention-guided Seq2Seq model in PyTorch involves a two-part archit
 
 In PyTorch, the Bahdanau additive attention layer takes `decoder_hidden` ($B, 1, D_{\text{dec}}$) and `encoder_outputs` ($B, T_x, 2 \cdot D_{\text{enc}}$) as inputs:
 
+```mermaid
+graph TD
+    subgraph Inputs
+        A["Decoder Hidden State s_(i-1)<br/>(B, 1, D_dec)"]
+        B["Encoder Outputs H<br/>(B, T_x, 2*D_enc)"]
+    end
+
+    subgraph Linear Projections
+        C["Linear W_s"]
+        D["Linear W_h"]
+    end
+
+    A --> C
+    B --> D
+
+    C -->|"query (B, 1, A)"| E["Broadcast Add (+) & ReLU"]
+    D -->|"keys (B, T_x, A)"| E
+
+    E -->|"energy_intermediate (B, T_x, A)"| F["Linear w_2"]
+    F -->|"scalar energy (B, T_x, 1)"| G["Softmax (dim=1)"]
+
+    G -->|"Attention Weights α_i<br/>(B, 1, T_x)"| H["Batch Matrix Mult (bmm)"]
+    B -->|"Encoder Outputs H<br/>(B, T_x, 2*D_enc)"| H
+
+    subgraph Outputs
+        H --> I["Context Vector c_i<br/>(B, 1, 2*D_enc)"]
+        G --> J["Attention Weights α_i<br/>(B, 1, T_x)"]
+    end
+
+    style A fill:#e1f5fe,stroke:#0288d1
+    style B fill:#e1f5fe,stroke:#0288d1
+    style I fill:#e8f5e9,stroke:#388e3c
+    style J fill:#e8f5e9,stroke:#388e3c
+```
+
 ```python
 import torch
 import torch.nn as nn
@@ -574,6 +609,48 @@ class BahdanauAttention(nn.Module):
 #### 4.4.2.2. The Autoregressive Decoder Loop
 
 Because the context vector $\overrightarrow{c}_i$ depends on the previous decoder state $\overrightarrow{s}\_{i-1}$, decoding cannot be parallelized across the target sequence dimension $T_y$ during inference. Instead, PyTorch executes a `for` loop over time steps $i = 1, 2, \dots, T_y$:
+
+```mermaid
+graph TD
+    subgraph Step Inputs
+        Y["Input Token y_(i-1)<br/>(B, 1)"]
+        S_prev["Prev Decoder State s_(i-1)<br/>(B, 1, D_dec)"]
+        H_enc["Encoder Outputs H<br/>(B, T_x, 2*D_enc)"]
+    end
+
+    Y -->|"Embedding"| EMB["Embedded Token E(y_(i-1))<br/>(B, 1, D_emb)"]
+
+    S_prev --> ATTN["BahdanauAttention Block"]
+    H_enc --> ATTN
+
+    ATTN -->|"Context Vector c_i (B, 1, 2*D_enc)"| CAT1["Concat [embedded, context]"]
+    EMB --> CAT1
+
+    CAT1 -->|"gru_input (B, 1, D_emb + 2*D_enc)"| GRU["Decoder GRU Cell"]
+    S_prev --> GRU
+
+    GRU -->|"Updated State s_i (B, 1, D_dec)"| CAT2["Concat [s_i, embedded, context]"]
+    EMB --> CAT2
+    ATTN --> CAT2
+
+    CAT2 -->|"combined tensor"| OUT["Linear Output Layer W_out"]
+    OUT --> LOGITS["Vocabulary Logits<br/>(B, 1, Vocab_Size)"]
+
+    subgraph Step Outputs
+        LOGITS
+        GRU --> S_next["New Decoder State s_i<br/>(B, 1, D_dec)"]
+        ATTN --> ALPHA["Attention Weights α_i<br/>(B, 1, T_x)"]
+    end
+
+    style Y fill:#e1f5fe,stroke:#0288d1
+    style S_prev fill:#e1f5fe,stroke:#0288d1
+    style H_enc fill:#e1f5fe,stroke:#0288d1
+    style LOGITS fill:#e8f5e9,stroke:#388e3c
+    style S_next fill:#e8f5e9,stroke:#388e3c
+    style ALPHA fill:#e8f5e9,stroke:#388e3c
+```
+
+
 
 ```python
 class AttentionDecoderRNN(nn.Module):
