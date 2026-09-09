@@ -1,4 +1,4 @@
-# 1: Sequence-to-Sequence Tasks in NLP
+# 1. Sequence-to-Sequence Tasks in NLP
 
 ## 1.1. Core Concept of Sequence-to-Sequence (Seq2Seq)
 
@@ -253,3 +253,105 @@ Despite their success, early recurrent sequence-to-sequence models face a fundam
 Forcing an entire source sentence—which could contain 40, 50, or more words—into a single, fixed-size context vector $\overrightarrow{v}$ represents a massive compression challenge. As the input sentence length grows, the fixed capacity of $\overrightarrow{v}$ is overwhelmed. The encoder is forced to overwrite and dilute information from the beginning of the sentence to store information from the end of the sentence. 
 
 This results in an "amorphous embedding" or "bag of words" effect, where individual word details are mixed up and lost. In translation, there is usually a direct, structured alignment between source and target words. Compressing this alignment away makes translation exceedingly difficult for long sentences, setting the stage for the introduction of the **Attention Mechanism** to resolve this bottleneck.
+
+# 3. Alignment in Machine Translation
+
+## 3.1. Linguistic and Mathematical Concept of Alignment
+
+### 3.1.1. Word Correspondence and Word Order Divergences
+
+In natural language translation, human language displays structural patterns where words or multi-word phrases in a source sentence directly correspond to specific words or phrases in a target sentence. The systematic mapping between corresponding tokens across source and target languages is known as **alignment**.
+
+Early neural machine translation (NMT) architectures processed input sequences by reading source words sequentially and encoding the entire sequence into a single context vector. However, natural languages exhibit distinct linguistic variations in vocabulary, syntax, and word order. To understand why a single static vector is insufficient, we analyze word correspondences and structural divergences through two cross-lingual case studies.
+
+#### 3.1.1.1. Case Study 1: Direct Monotonic Correspondence (English to German)
+
+Consider the English source sentence and its German translation:
+* **English Source ($X$):** "I love you"
+* **German Target ($Y$):** "Ich liebe dich"
+
+Analyzing token correspondences reveals a monotonic, one-to-one mapping:
+* The English pronoun "I" corresponds directly to the German pronoun "Ich".
+* The English verb "love" corresponds directly to the German verb "liebe".
+* The English object pronoun "you" corresponds directly to the German object pronoun "dich".
+
+Mathematically, if we index the source tokens as $x_1, x_2, x_3$ and target tokens as $y_1, y_2, y_3$, the alignment function $a(j) = i$ maps each source position $j$ directly to target position $i = j$:
+$$a(1) = 1, \quad a(2) = 2, \quad a(3) = 3$$
+
+In this trivial case, word order is perfectly preserved across languages, and no syntactic reordering is required.
+
+#### 3.1.1.2. Case Study 2: Syntactic Divergence and Reordering (English to Spanish)
+
+Languages frequently differ in phrase structure and constituent order. Consider the English source sentence and its Spanish translation:
+* **English Source ($X$):** "I like black cats"
+* **Spanish Target ($Y$):** "Me gustan los gatos negros"
+
+Analyzing this pair highlights two major linguistic divergences:
+1. **Word Order Inversion (Adjective-Noun vs. Noun-Adjective):** In English, the modifying adjective "black" precedes the noun "cats". In Spanish, the noun "gatos" precedes the adjective "negros". Consequently, the word order shifts during translation.
+2. **Determinant Insertion / Structural Expansion:** The single English noun "cats" translates into the Spanish nominal phrase "los gatos". Spanish requires the explicit plural masculine article "los", mapping a single English word to two Spanish words.
+
+Mapping the individual word pairs:
+* "I" $\rightarrow$ "Me"
+* "like" $\rightarrow$ "gustan"
+* "black" $\rightarrow$ "negros"
+* "cats" $\rightarrow$ "los gatos"
+
+Because the structural positioning changes and token counts expand, translation cannot be achieved by simple element-wise substitution along a single sequence direction.
+
+### 3.1.2. Mapping Alignments
+
+Alignment relationships between a source sequence $\overrightarrow{x} = (x_1, x_2, \dots, x_{T_x})$ of length $T_x$ and a target sequence $\overrightarrow{y} = (y_1, y_2, \dots, y_{T_y})$ of length $T_y$ can be formally categorized into four structural mapping types:
+
+1. **One-to-One Alignment:** Each source token maps to exactly one target token, and vice versa ($x_j \leftrightarrow y_i$).
+   * *Example:* English "I" $\leftrightarrow$ German "Ich".
+2. **One-to-Many Alignment:** A single source token expands into multiple target tokens ($x_j \leftrightarrow \{y_{i_1}, y_{i_2}, \dots\}$).
+   * *Example:* English "cats" $\leftrightarrow$ Spanish "los gatos".
+3. **Many-to-One Alignment:** Multiple source tokens condense into a single target token ($\{x_{j_1}, x_{j_2}, \dots\} \leftrightarrow y_i$).
+   * *Example:* English "turn off" $\leftrightarrow$ German "ausschalten".
+4. **Many-to-Many Alignment:** A multi-word source phrase maps to a multi-word target phrase, often accompanied by non-local reordering ($\{x_{j_1}, \dots, x_{j_m}\} \leftrightarrow \{y_{i_1}, \dots, y_{i_n}\}$).
+   * *Example:* Idiomatic expressions or complex noun phrases across languages with divergent word ordering.
+
+Formally, an alignment vector $\overrightarrow{a} = (a_1, a_2, \dots, a_{T_y})$ assigns to each target position $i \in \{1, \dots, T_y\}$ a source position index $a_i \in \{1, \dots, T_x\}$. When explicit alignments are known, translating target token $y_i$ relies heavily on the aligned source token $x_{a_i}$.
+
+However, this vector-based formulation suffers from a key mathematical limitation: because each element $a_i$ is restricted to a single scalar integer index ($a_i \in \{1, \dots, T_x\}$), an alignment vector can only naturally represent **One-to-One** and **One-to-Many** alignment structures. For One-to-Many mappings (a single source word generating multiple target words), multiple target indices $i_1, i_2$ can simply store the same source index ($a_{i_1} = a_{i_2} = j$). Conversely, it **cannot** represent **Many-to-One** alignments (where a single target token depends on multiple source tokens simultaneously, such as $y_i \leftrightarrow \{x_{j_1}, x_{j_2}\}$) or **Many-to-Many** phrase-level mappings, because a single target entry $a_i$ cannot simultaneously hold a set of multiple source indices. Capturing Many-to-One and Many-to-Many alignments requires extending from a 1D discrete index vector to a 2D alignment matrix or continuous soft attention weights (Section 4).
+
+
+## 3.2. Statistical Machine Translation (SMT) Legacy
+
+### 3.2.1. SMT Multi-Component Pipelines
+
+Prior to the rise of deep learning and Neural Machine Translation (NMT) in the mid-2010s, the state-of-the-art paradigm in machine translation was **Statistical Machine Translation (SMT)** (dominant from the early 1990s to the early 2010s).
+
+Unlike modern neural approaches that optimize a single unified network end-to-end, SMT systems relied on a modular pipeline governed by the **Noisy Channel Model**. Formally, given a target language sentence $\overrightarrow{y}$ and a source language sentence $\overrightarrow{x}$, the goal of SMT is to find the target sentence $\overrightarrow{y}^*$ that maximizes the conditional probability $P(\overrightarrow{y} \mid \overrightarrow{x})$:
+
+$$\begin{alignat*}{4}
+&& \overrightarrow{y}^* &= \underset{\overrightarrow{y}}{\text{argmax }} P(\overrightarrow{y} \mid \overrightarrow{x}) && \text{Bayes' Rule objective} \\
+&& &= \underset{\overrightarrow{y}}{\text{argmax }} \dfrac{P(\overrightarrow{x} \mid \overrightarrow{y}) \cdot P(\overrightarrow{y})}{P(\overrightarrow{x})} && \text{Apply Bayes' Theorem} \\
+&& &=  \underset{\overrightarrow{y}}{\text{argmax }} P(\overrightarrow{x} \mid \overrightarrow{y}) \cdot P(\overrightarrow{y}) && \because P(\overrightarrow{x}) \text{ is constant wrt } \overrightarrow{y}
+\end{alignat*}$$
+
+This mathematical formulation splits the translation task into separate, specialized statistical models:
+1. **The Language Model $P(\overrightarrow{y})$:** Trained purely on target language text to ensure fluency and grammatical correctness of $\overrightarrow{y}$.
+2. **The Translation Model $P(\overrightarrow{x} \mid \overrightarrow{y})$:** Ensures translation fidelity, measuring how accurately $\overrightarrow{y}$ conveys the meaning of $\overrightarrow{x}$.
+
+Crucially, computing the translation probability $P(\overrightarrow{x} \mid \overrightarrow{y})$ in SMT required marginalizing over all possible explicit word alignments $\overrightarrow{a}$:
+
+$$P(\overrightarrow{x} \mid \overrightarrow{y}) = \sum\limits_{\overrightarrow{a}} P(\overrightarrow{x}, \overrightarrow{a} \mid \overrightarrow{y})$$
+
+SMT utilized dedicated **Alignment Models** (such as the IBM Models 1 through 5) to explicitly learn word-level and phrase-level translation tables and alignment probabilities. Alignment matrices were calculated using statistical algorithms like Expectation-Maximization (EM).
+
+### 3.2.2. The Core Deficiency of Early NMT: Missing Explicit Alignment and "Bag-of-Words" Compression
+
+Early Recurrent Neural Network (RNN) sequence-to-sequence models (e.g., Sutskever et al., 2014) replaced the complex multi-component SMT pipeline with a single end-to-end neural model. While this eliminated handcrafted feature engineering, early NMT introduced a fundamental structural defect: **the complete absence of an explicit alignment mechanism**.
+
+In early encoder-decoder models:
+1. The encoder RNN processes the source sequence $(x_1, x_2, \dots, x_{T_x})$ token-by-token, producing hidden states $(\overrightarrow{h}_1, \overrightarrow{h}_2, \dots, \overrightarrow{h}\_{T_x})$.
+2. The final hidden state $\overrightarrow{h}_{T_x}$ serves as the sole sentence embedding (context vector $\overrightarrow{c}$) that initializes the decoder RNN.
+
+Because the fixed-length vector $\overrightarrow{c}$ must store the entire semantic content of the source sentence, all source token information becomes compressed and blended together into an amorphous vector representation. In practice, this compressed vector behaves similarly to a continuous "bag of words"—individual word identities, positional ordering, and token correspondences are blurred into a single vector space.
+
+When generating a target word $y_i$ at decoding step $i$, the decoder RNN has access *only* to the static vector $\overrightarrow{c}$ and its own previous hidden state $\overrightarrow{s}_{i-1}$. It possesses no explicit lookup path to determine which specific source token $x_j$ corresponds to the target word $y_i$ currently being generated.
+
+Forcing the neural network to memorize and retrieve exact word correspondences from a single blended vector makes translation extremely difficult, particularly as sentence length $T_x$ increases or when translating between language pairs with significant syntactic reordering (such as English and Spanish). 
+
+This critical limitation motivated the central question in mid-2010s NLP research: **How can explicit, dynamic word alignment be integrated into end-to-end trainable neural sequence-to-sequence models?** Answering this question led directly to the development of the **Attention Mechanism**.
