@@ -423,24 +423,30 @@ To measure the degree of alignment between target position $i$ and source positi
 
 Bahdanau et al. parameterize this scoring function using a small two-layer feedforward neural network (an additive attention mechanism) with a Non-linear Activation Function (ReLU or $\tanh$).
 
-Mathematically, the input to the alignment model consists of the previous decoder hidden state $\overrightarrow{s}_{i-1}$ (dimension $D_{\text{dec}}$) and the source annotation vector $\overrightarrow{h}_j$ (dimension $2 \cdot D_{\text{enc}}$). The computation proceeds through two neural layers:
+Mathematically, the input to the alignment model consists of the previous decoder hidden state $\overrightarrow{s}\_{i-1}$ (dimension $D\_{\text{dec}}$) and the source annotation vector $\overrightarrow{h}_j$ (dimension $2 \cdot D\_{\text{enc}}$). The computation proceeds through two neural layers:
 
 1. **First Layer (Linear Transformation and Non-Linearity):** The decoder state $\overrightarrow{s}_{i-1}$ and source state $\overrightarrow{h}_j$ are transformed via weight matrices $\mathbf{W}_1$ and combined before applying a ReLU non-linear activation:
-   $$\overrightarrow{v}_{i, j} = \text{ReLU}\left( \mathbf{W}_1 \cdot \begin{bmatrix} \overrightarrow{s}_{i-1} \\ \overrightarrow{h}_j \end{bmatrix} \right)$$
-   Alternatively, using separate projection weight matrices $\mathbf{W}_s$ and $\mathbf{W}_h$:
-   $$\overrightarrow{v}_{i, j} = \text{ReLU}\left( \mathbf{W}_s \overrightarrow{s}_{i-1} + \mathbf{W}_h \overrightarrow{h}_j \right)$$
 
-2. **Second Layer (Linear Projection to Scalar Energy):** The intermediate representation vector $\overrightarrow{v}_{i, j}$ is projected into a single scalar value using weight vector $\overrightarrow{w}_2$:
-   $$e_{i, j} = \overrightarrow{w}_2^T \overrightarrow{v}_{i, j}$$
+$$\overrightarrow{v}\_{i, j} = \text{ReLU}\left( \mathbf{W}_1 \cdot \begin{bmatrix} \overrightarrow{s}\_{i-1} \\
+                                                                                       \overrightarrow{h}_j \end{bmatrix} \right)
+$$
 
-**Intuition for CS Undergraduates:** Think of $\overrightarrow{s}_{i-1}$ as a query asking *"I am looking for the source word that should be translated next"*, and $\overrightarrow{h}_j$ as a candidate key/value containing source word $x_j$'s information. The feedforward network outputs a single numerical score $e_{i, j}$ quantifying how well key $\overrightarrow{h}_j$ matches query $\overrightarrow{s}_{i-1}$.
+&emsp;&emsp;Alternatively, using separate projection weight matrices $\mathbf{W}_s$ and $\mathbf{W}_h$:
+
+$$\overrightarrow{v}\_{i, j} = \text{ReLU}\left( \mathbf{W}_s \overrightarrow{s}_{i-1} + \mathbf{W}_h \overrightarrow{h}_j \right)$$
+
+2. **Second Layer (Linear Projection to Scalar Energy):** The intermediate representation vector $\overrightarrow{v}\_{i, j}$ is projected into a single scalar value using weight vector $\overrightarrow{w}_2$:
+
+$$e_{i, j} = \overrightarrow{w}\_2^T \overrightarrow{v}\_{i, j}$$
+
+**Intuition:** Think of $\overrightarrow{s}\_{i-1}$ as a query asking _"I am looking for the source word that should be translated next"_, and $\overrightarrow{h}\_j$ as a candidate key/value containing source word $x_j$'s information. The feedforward network outputs a single numerical score $e_{i, j}$ quantifying how well key $\overrightarrow{h}_j$ matches query $\overrightarrow{s}\_{i-1}$.
 
 #### 4.2.2.2. Step 2: Extracting Energy for All Hidden States
 
-The model repeats Step 1 independently across every source position $j \in \{1, 2, \dots, T_x\}$, comparing the fixed decoder state $\overrightarrow{s}_{i-1}$ against each encoder hidden state $\overrightarrow{h}_j$ in turn.
+The model repeats Step 1 independently across every source position $j \in \{1, 2, \dots, T_x\}$, comparing the fixed decoder state $\overrightarrow{s}\_{i-1}$ against each encoder hidden state $\overrightarrow{h}_j$ in turn.
 
 Collecting all scalar alignment scores yields an raw energy vector $\overrightarrow{e}_i$ of length $T_x$:
-$$\overrightarrow{e}_i = \left( e_{i, 1}, e_{i, 2}, \dots, e_{i, T_x} \right)$$
+$$\overrightarrow{e}_i = \left( e\_{i, 1}, e\_{i, 2}, \dots, e\_{i, T_x} \right)$$
 
 #### 4.2.2.3. Step 3: Softmax Normalization to Compute Attention Weights
 
@@ -448,9 +454,9 @@ Raw energy values $e_{i, j}$ are unconstrained real numbers ($e_{i, j} \in \math
 
 For each source position $j \in \{1, \dots, T_x\}$, the attention weight $\alpha_{i, j}$ is calculated as:
 
-$$\alpha_{i, j} = \dfrac{\exp(e_{i, j})}{\sum\limits_{k=1}^{T_x} \exp(e_{i, k})}$$
+$$\alpha\_{i, j} = \dfrac{\exp(e\_{i, j})}{\sum\limits_{k=1}^{T_x} \exp(e\_{i, k})}$$
 
-The normalized attention weights form a probability vector $\overrightarrow{\alpha}_i = (\alpha_{i, 1}, \alpha_{i, 2}, \dots, \alpha_{i, T_x})$ possessing two essential mathematical properties:
+The normalized attention weights form a probability vector $\overrightarrow{\alpha}_i = (\alpha\_{i, 1}, \alpha\_{i, 2}, \dots, \alpha\_{i, T_x})$ possessing two essential mathematical properties:
 1. **Non-Negativity:** $\alpha_{i, j} \ge 0$ for all $j \in \{1, \dots, T_x\}$.
 2. **Sum to Unity:** $\sum\limits_{j=1}^{T_x} \alpha_{i, j} = 1$.
 
@@ -466,7 +472,7 @@ $$\overrightarrow{c}_i = \sum\limits_{j=1}^{T_x} \alpha_{i, j} \cdot \overrighta
 
 Because $\overrightarrow{c}_i$ is computed at every decoder step $i$, the context vector changes dynamically throughout decoding:
 * When translating the first word, $\overrightarrow{c}_1$ puts high weight on early source tokens.
-* When translating later words, $\overrightarrow{c}_i$ shifts its attention weight weights $\alpha_{i, j}$ to emphasize later or reordered source tokens.
+* When translating later words, $\overrightarrow{c}_i$ shifts its attention weight weights $\alpha\_{i, j}$ to emphasize later or reordered source tokens.
 
 ## 4.3. Full Mathematical Derivation of Attention-Guided Seq2Seq
 
