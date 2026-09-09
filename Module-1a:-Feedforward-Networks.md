@@ -586,8 +586,6 @@ loss.backward()             # Run backward pass to compute gradients of paramete
 optimizer.step()            # Update model parameters using the computed gradients
 ```
 
-# Module 1a: Feedforward Networks — Study Notes
-
 ## 4. Feedforward Networks in NLP
 
 ### 4.1 Historical Context and Baseline Applications
@@ -943,7 +941,6 @@ Suppose we attempt to represent these sentences for a feedforward network by con
 
 Because a feedforward network must have a **single, constant input layer dimension** chosen in advance, we cannot train a single MLP that directly takes an 800-dimensional vector for Review 1, a 900-dimensional vector for Review 3, and a 1,500-dimensional vector for Review 2. We must find a way to map any sequence of arbitrary length to a representation of a constant size.
 
----
 
 ### 6.3 Overcoming Variable-Length Contexts
 
@@ -998,7 +995,7 @@ $$s_i = \min\limits_{t \in \{1, 2, \dots, T\}} x_{t, i} \quad \text{for each dim
 
 These extremum heuristics are useful for capturing the most salient or prominent features present in any word in the sentence, regardless of where that word appeared.
 
----
+
 
 ### 6.5 Hands-on Sentence Embedding Calculation
 
