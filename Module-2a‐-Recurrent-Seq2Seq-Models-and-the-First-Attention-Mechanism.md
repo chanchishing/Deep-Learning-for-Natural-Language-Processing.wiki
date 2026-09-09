@@ -355,3 +355,249 @@ When generating a target word $y_i$ at decoding step $i$, the decoder RNN has ac
 Forcing the neural network to memorize and retrieve exact word correspondences from a single blended vector makes translation extremely difficult, particularly as sentence length $T_x$ increases or when translating between language pairs with significant syntactic reordering (such as English and Spanish). 
 
 This critical limitation motivated the central question in mid-2010s NLP research: **How can explicit, dynamic word alignment be integrated into end-to-end trainable neural sequence-to-sequence models?** Answering this question led directly to the development of the **Attention Mechanism**.
+
+# 4. Sequence-to-Sequence Models with Attention
+
+## 4.1. Core Intuition of the Attention Mechanism
+
+### 4.1.1. Resolving the Bottleneck: Providing Direct Paths to All Encoder Hidden States
+
+The fundamental limitation of early recurrent sequence-to-sequence (Seq2Seq) models lies in the informational bottleneck created by compressing a variable-length source sentence into a single, static hidden vector $\overrightarrow{c} = \overrightarrow{h}_{T_x}$. As input sequence length $T_x$ grows, forcing an encoder Recurrent Neural Network (RNN) to summarize all semantic, syntactic, and structural information into a fixed-size vector space degrades translation performance significantly.
+
+The **Attention Mechanism**, introduced in the landmark paper by Bahdanau et al. (2015), directly resolves this bottleneck by shifting from a **static single-vector representation** to a **dynamic memory access scheme**. 
+
+To understand the core intuition, consider how sequence labeling models operate compared to early sequence classification models:
+* In sequence classification, an RNN reads a text sequence and uses only the final hidden state $\overrightarrow{h}_{T_x}$ to predict a single label.
+* In sequence labeling, the model processes the entire sequence of hidden states $(\overrightarrow{h}_1, \overrightarrow{h}_2, \dots, \overrightarrow{h}\_{T_x})$ to output a corresponding prediction at every time step.
+
+Attention applies this sequence labeling concept to generative sequence-to-sequence architectures. Instead of discarding intermediate encoder hidden states and relying exclusively on $\overrightarrow{h}\_{T_x}$, the attention mechanism preserves the full sequence of encoder hidden states:
+
+$$\mathcal{H} = \left( \overrightarrow{h}_1, \overrightarrow{h}_2, \dots, \overrightarrow{h}_{T_x} \right)$$
+
+When the decoder generates a target word $y_i$ at time step $i$, it is provided with direct, unconstrained access to all encoder hidden states in $\mathcal{H}$. Rather than treating all source words equally or forcing the decoder to memorize long-range dependencies across dozens of recurrence steps, attention creates a flexible shortcut path between every decoder time step and every encoder position.
+
+### 4.1.2. Attention as an End-to-End Trainable Alignment Component
+
+In traditional Statistical Machine Translation (SMT), alignment between source and target words was achieved using separate, handcrafted statistical models (such as IBM Models 1–5) optimized via offline algorithms like Expectation-Maximization (EM). These SMT alignment pipelines were discrete, non-differentiable, and disconnected from the language generation module.
+
+The attention mechanism reintroduces the concept of word alignment into Neural Machine Translation (NMT), but transforms it into a fully continuous, differentiable, and end-to-end trainable neural network layer.
+
+Instead of selecting a single discrete source word index $a_i \in \{1, \dots, T_x\}$ (hard alignment), the attention layer computes a probability distribution over all source positions $j \in \{1, \dots, T_x\}$ (soft alignment). This soft probability distribution represents how much "attention" or relative weight the decoder should place on source token $x_j$ when generating target token $y_i$.
+
+Because every mathematical step in the attention computation—including neural network scoring, exponentiation, and weighted summation—is continuously differentiable, the entire architecture (encoder, attention component, and decoder) can be trained jointly using backpropagation and gradient descent. The neural model automatically learns language-specific alignments directly from parallel text pairs without requiring manual annotation or external alignment dictionaries.
+
+## 4.2. Bahdanau (Additive) Attention Architecture (Bahdanau et al., 2015)
+
+### 4.2.1. Bidirectional Encoder Representations
+
+To capture both left-to-right and right-to-left contextual information for every word in the source sentence, Bahdanau et al. (2015) employ a **Bidirectional Recurrent Neural Network** (typically utilizing Gated Recurrent Units, or GRUs) as the encoder.
+
+A standard unidirectional RNN reads the source sequence $\overrightarrow{x} = (x_1, x_2, \dots, x\_{T_x})$ only in forward order, meaning that hidden state $\overrightarrow{h}_j$ contains information exclusively from preceding tokens $(x_1, \dots, x_j)$. However, in natural language translation, understanding the precise meaning or alignment of word $x_j$ frequently depends on downstream tokens $(x\_{j+1}, \dots, x\_{T_x})$.
+
+o address this, the bidirectional encoder consists of two independent recurrent layers:
+1. **Forward Encoder GRU:** Processes tokens from index $1$ to $T_x$, producing a sequence of forward hidden states:
+
+   $$\left( \overrightarrow{h}\_{1^{\text{fwd}}}, \overrightarrow{h}\_{2^{\text{fwd}}}, \dots, \overrightarrow{h}\_{{T_x}^{\text{fwd}}} \right)$$
+
+
+2. **Backward Encoder GRU:** Processes tokens in reverse order from index $T_x$ down to $1$, producing a sequence of backward hidden states:
+
+   $$\left( \overrightarrow{h}\_{1^{\text{bwd}}}, \overrightarrow{h}\_{2^{\text{bwd}}}, \dots, \overrightarrow{h}\_{{T_x}^{\text{bwd}}} \right)$$
+
+
+For each source word position $j \in \{1, \dots, T_x\}$, the forward state $\overrightarrow{h}_j^{\text{fwd}}$ (focusing on preceding context) and backward state $\overrightarrow{h}_j^{\text{bwd}}$ (focusing on succeeding context) are concatenated vector-wise to form the complete **annotation vector** $\overrightarrow{h}_j$:
+
+$$\overrightarrow{h}_j = \begin{bmatrix} \overrightarrow{h}_j^{\text{fwd}} \\ \overrightarrow{h}_j^{\text{bwd}} \end{bmatrix}$$
+
+If the forward and backward GRUs each have hidden dimension $D_{\text{enc}}$, the concatenated encoder hidden state $\overrightarrow{h}_j$ has dimension $2 \cdot D\_{\text{enc}}$. This annotation vector contains a rich, double-sided contextual summary centered specifically around source token $x_j$.
+
+### 4.2.2. The Four-Step Context Vector Computation Process
+
+At decoder decoding step $i \in \{1, \dots, T_y\}$, the decoder needs to produce target token $y_i$. To determine which parts of the source sentence are relevant at step $i$, the model utilizes the previous decoder hidden state $\overrightarrow{s}\_{i-1}$ as a search query against all source annotation vectors $(\overrightarrow{h}_1, \overrightarrow{h}_2, \dots, \overrightarrow{h}\_{T_x})$.
+
+The computation of the step-specific context vector $\overrightarrow{c}_i$ follows a four-step algorithmic pipeline.
+
+#### 4.2.2.1. Step 1: Energy (Alignment Score) Computation via a Two-Layer Feedforward Network
+
+To measure the degree of alignment between target position $i$ and source position $j$, the model computes a scalar **alignment score** (also called **energy**) $e_{i, j}$. 
+
+Bahdanau et al. parameterize this scoring function using a small two-layer feedforward neural network (an additive attention mechanism) with a Non-linear Activation Function (ReLU or $\tanh$).
+
+Mathematically, the input to the alignment model consists of the previous decoder hidden state $\overrightarrow{s}_{i-1}$ (dimension $D_{\text{dec}}$) and the source annotation vector $\overrightarrow{h}_j$ (dimension $2 \cdot D_{\text{enc}}$). The computation proceeds through two neural layers:
+
+1. **First Layer (Linear Transformation and Non-Linearity):** The decoder state $\overrightarrow{s}_{i-1}$ and source state $\overrightarrow{h}_j$ are transformed via weight matrices $\mathbf{W}_1$ and combined before applying a ReLU non-linear activation:
+   $$\overrightarrow{v}_{i, j} = \text{ReLU}\left( \mathbf{W}_1 \cdot \begin{bmatrix} \overrightarrow{s}_{i-1} \\ \overrightarrow{h}_j \end{bmatrix} \right)$$
+   Alternatively, using separate projection weight matrices $\mathbf{W}_s$ and $\mathbf{W}_h$:
+   $$\overrightarrow{v}_{i, j} = \text{ReLU}\left( \mathbf{W}_s \overrightarrow{s}_{i-1} + \mathbf{W}_h \overrightarrow{h}_j \right)$$
+
+2. **Second Layer (Linear Projection to Scalar Energy):** The intermediate representation vector $\overrightarrow{v}_{i, j}$ is projected into a single scalar value using weight vector $\overrightarrow{w}_2$:
+   $$e_{i, j} = \overrightarrow{w}_2^T \overrightarrow{v}_{i, j}$$
+
+**Intuition for CS Undergraduates:** Think of $\overrightarrow{s}_{i-1}$ as a query asking *"I am looking for the source word that should be translated next"*, and $\overrightarrow{h}_j$ as a candidate key/value containing source word $x_j$'s information. The feedforward network outputs a single numerical score $e_{i, j}$ quantifying how well key $\overrightarrow{h}_j$ matches query $\overrightarrow{s}_{i-1}$.
+
+#### 4.2.2.2. Step 2: Extracting Energy for All Hidden States
+
+The model repeats Step 1 independently across every source position $j \in \{1, 2, \dots, T_x\}$, comparing the fixed decoder state $\overrightarrow{s}_{i-1}$ against each encoder hidden state $\overrightarrow{h}_j$ in turn.
+
+Collecting all scalar alignment scores yields an raw energy vector $\overrightarrow{e}_i$ of length $T_x$:
+$$\overrightarrow{e}_i = \left( e_{i, 1}, e_{i, 2}, \dots, e_{i, T_x} \right)$$
+
+#### 4.2.2.3. Step 3: Softmax Normalization to Compute Attention Weights
+
+Raw energy values $e_{i, j}$ are unconstrained real numbers ($e_{i, j} \in \mathbb{R}$) and cannot be directly interpreted as relative percentages. To turn these scores into a valid probability distribution, the model passes the energy vector $\overrightarrow{e}_i$ through a **Softmax function** across the source sequence length dimension $T_x$.
+
+For each source position $j \in \{1, \dots, T_x\}$, the attention weight $\alpha_{i, j}$ is calculated as:
+
+$$\alpha_{i, j} = \dfrac{\exp(e_{i, j})}{\sum\limits_{k=1}^{T_x} \exp(e_{i, k})}$$
+
+The normalized attention weights form a probability vector $\overrightarrow{\alpha}_i = (\alpha_{i, 1}, \alpha_{i, 2}, \dots, \alpha_{i, T_x})$ possessing two essential mathematical properties:
+1. **Non-Negativity:** $\alpha_{i, j} \ge 0$ for all $j \in \{1, \dots, T_x\}$.
+2. **Sum to Unity:** $\sum\limits_{j=1}^{T_x} \alpha_{i, j} = 1$.
+
+The scalar $\alpha_{i, j}$ measures the relative proportion of focus that the decoder should assign to source token $x_j$ when generating output token $y_i$.
+
+#### 4.2.2.4. Step 4: Dynamically Weighted Sum for Context Vector
+
+Having computed the relative attention weights $\alpha_{i, j}$, the final step constructs a target-tailored **context vector** $\overrightarrow{c}_i$. 
+
+Instead of taking a simple average or using only the final state, the model computes a **dynamically weighted linear combination** (weighted sum) of all encoder annotation vectors $\overrightarrow{h}_j$:
+
+$$\overrightarrow{c}_i = \sum\limits_{j=1}^{T_x} \alpha_{i, j} \cdot \overrightarrow{h}_j$$
+
+Because $\overrightarrow{c}_i$ is computed at every decoder step $i$, the context vector changes dynamically throughout decoding:
+* When translating the first word, $\overrightarrow{c}_1$ puts high weight on early source tokens.
+* When translating later words, $\overrightarrow{c}_i$ shifts its attention weight weights $\alpha_{i, j}$ to emphasize later or reordered source tokens.
+
+## 4.3. Full Mathematical Derivation of Attention-Guided Seq2Seq
+
+### 4.3.1. Unified Recurrent System of Equations
+
+To see how encoder, attention, and decoder operate as a single unified system, we present the full sequence of mathematical operations executed during time step $i$ of the decoder forward pass.
+
+Let $\overrightarrow{x} = (x_1, \dots, x_{T_x})$ be the input sentence, $\mathcal{H} = (\overrightarrow{h}_1, \dots, \overrightarrow{h}_{T_x})$ be the bidirectional encoder hidden states, $\overrightarrow{s}_{i-1}$ be the previous decoder hidden state, and $\overrightarrow{y}_{i-1}$ be the token generated at the previous decoder step (or start-of-sequence token $\text{SOS}$ at $i=1$).
+
+The complete mathematical derivation for step $i$ proceeds as follows:
+
+$$\begin{alignat*}{4}
+&& e_{i, j} &= \overrightarrow{w}_2^T \cdot \text{ReLU}\left( \mathbf{W}_s \overrightarrow{s}_{i-1} + \mathbf{W}_h \overrightarrow{h}_j \right) && \text{1. Calculate alignment energy score for position } j \\
+&& \alpha_{i, j} &= \dfrac{\exp(e_{i, j})}{\sum\limits_{k=1}^{T_x} \exp(e_{i, k})} && \text{2. Apply Softmax over source length } T_x \\
+&& \overrightarrow{c}_i &= \sum\limits_{j=1}^{T_x} \alpha_{i, j} \cdot \overrightarrow{h}_j && \text{3. Compute dynamic context vector as weighted sum} \\
+&& \overrightarrow{s}_i &= f_{\text{decoder}}\left( \overrightarrow{s}_{i-1}, \begin{bmatrix} \overrightarrow{y}_{i-1} \\ \overrightarrow{c}_i \end{bmatrix} \right) && \text{4. Update decoder GRU state with input token and context} \\
+&& P(y_i \mid y_{<i}, \overrightarrow{x}) &= \text{Softmax}\left( \mathbf{W}_o \cdot g\left( \overrightarrow{s}_i, \overrightarrow{y}_{i-1}, \overrightarrow{c}_i \right) \right) && \text{5. Predict target vocabulary probability distribution}
+\end{alignat*}$$
+
+Where:
+* $f_{\text{decoder}}$ represents the non-linear recurrent state transition function (e.g., GRU cell update).
+* $g$ represents an output projection layer combining current decoder state $\overrightarrow{s}_i$, previous output $\overrightarrow{y}_{i-1}$, and current context $\overrightarrow{c}_i$.
+* $\mathbf{W}_o$ projects the combined hidden representation into a logit vector of dimension $|V_{\text{target}}|$, followed by a Softmax to produce word probabilities.
+
+## 4.4. PyTorch Paradigm and Implementation Mechanics
+
+### 4.4.1. Tensor Shape Tracking
+
+In PyTorch, neural network operations are executed in parallel across mini-batches of data. To avoid dimensional mismatch errors, tracking tensor shapes across batch, sequence, and feature dimensions is critical when implementing attention layers.
+
+Let:
+* $B$: Batch size (number of parallel sentences).
+* $T_x$: Source sequence length (padded to uniform length within batch).
+* $T_y$: Target sequence length.
+* $D_{\text{enc}}$: Hidden dimension of unidirectional encoder (so $2 \cdot D_{\text{enc}}$ for bidirectional).
+* $D_{\text{dec}}$: Hidden dimension of decoder RNN.
+
+The table below outlines the primary tensors and their corresponding dimensions in PyTorch:
+
+| Tensor Name | Description | PyTorch Tensor Shape |
+| :--- | :--- | :--- |
+| `encoder_outputs` | All encoder hidden states $\mathcal{H}$ | `(B, T_x, 2 * D_enc)` |
+| `decoder_hidden` | Decoder hidden state $\overrightarrow{s}_{i-1}$ | `(B, 1, D_dec)` |
+| `energy` | Raw alignment scores $e_{i, j}$ | `(B, T_x, 1)` or `(B, T_x)` |
+| `attn_weights` | Softmax normalized weights $\alpha_{i, j}$ | `(B, 1, T_x)` |
+| `context` | Dynamic context vector $\overrightarrow{c}_i$ | `(B, 1, 2 * D_enc)` |
+| `decoder_input` | Embedded previous token $y_{i-1}$ | `(B, 1, D_embed)` |
+
+### 4.4.2. Conceptual Design of the Multi-Step Decoder Forward Pass with Attention
+
+Building an attention-guided Seq2Seq model in PyTorch involves a two-part architecture: an `EncoderRNN` module and an `AttentionDecoderRNN` module.
+
+#### 4.4.2.1. The Attention Layer Block
+
+In PyTorch, the Bahdanau additive attention layer takes `decoder_hidden` ($B, 1, D_{\text{dec}}$) and `encoder_outputs` ($B, T_x, 2 \cdot D_{\text{enc}}$) as inputs:
+
+```python
+import torch
+import torch.nn as nn
+
+class BahdanauAttention(nn.Module):
+    def __init__(self, dec_dim, enc_dim, attn_dim):
+        super(BahdanauAttention, self).__init__()
+        # Linear transformations for query (decoder hidden) and key (encoder states)
+        self.W_s = nn.Linear(dec_dim, attn_dim, bias=False)
+        self.W_h = nn.Linear(enc_dim, attn_dim, bias=False)
+        # Vector w_2 projecting non-linear output to scalar energy
+        self.w_2 = nn.Linear(attn_dim, 1, bias=False)
+
+    def forward(self, decoder_hidden, encoder_outputs):
+        # decoder_hidden shape: (B, 1, dec_dim)
+        # encoder_outputs shape: (B, T_x, enc_dim)
+        
+        # Step 1: Project decoder hidden state and broadcast across T_x sequence length
+        query = self.W_s(decoder_hidden)          # Shape: (B, 1, attn_dim)
+        keys = self.W_h(encoder_outputs)          # Shape: (B, T_x, attn_dim)
+        
+        # Additive combination with ReLU activation
+        # PyTorch automatically broadcasts (B, 1, attn_dim) across T_x in (B, T_x, attn_dim)
+        energy_intermediate = torch.relu(query + keys) # Shape: (B, T_x, attn_dim)
+        
+        # Step 2: Compute scalar energy scores
+        energy = self.w_2(energy_intermediate)   # Shape: (B, T_x, 1)
+        
+        # Step 3: Apply Softmax across source sequence dimension (dim=1)
+        # Squeeze last dimension to get shape (B, T_x)
+        attn_weights = torch.softmax(energy.squeeze(-1), dim=1) # Shape: (B, T_x)
+        
+        # Reshape attn_weights to (B, 1, T_x) for batch matrix multiplication
+        attn_weights_expanded = attn_weights.unsqueeze(1) # Shape: (B, 1, T_x)
+        
+        # Step 4: Batch Matrix Multiplication (bmm) to compute weighted context vector
+        # (B, 1, T_x) x (B, T_x, enc_dim) -> (B, 1, enc_dim)
+        context = torch.bmm(attn_weights_expanded, encoder_outputs) # Shape: (B, 1, enc_dim)
+        
+        return context, attn_weights
+```
+
+#### 4.4.2.2. The Autoregressive Decoder Loop
+
+Because the context vector $\overrightarrow{c}_i$ depends on the previous decoder state $\overrightarrow{s}_{i-1}$, decoding cannot be parallelized across the target sequence dimension $T_y$ during inference. Instead, PyTorch executes a `for` loop over time steps $i = 1, 2, \dots, T_y$:
+
+```python
+class AttentionDecoderRNN(nn.Module):
+    def __init__(self, vocab_size, embed_dim, dec_dim, enc_dim, attn_dim):
+        super(AttentionDecoderRNN, self).__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim)
+        self.attention = BahdanauAttention(dec_dim, enc_dim, attn_dim)
+        # GRU input consists of concatenated embedding and context vector
+        self.gru = nn.GRU(embed_dim + enc_dim, dec_dim, batch_first=True)
+        # Linear layer projecting concatenated (state, context) to vocabulary logits
+        self.out = nn.Linear(dec_dim + embed_dim + enc_dim, vocab_size)
+
+    def forward_step(self, input_token, decoder_hidden, encoder_outputs):
+        # input_token shape: (B, 1)
+        embedded = self.embedding(input_token) # Shape: (B, 1, embed_dim)
+        
+        # Compute dynamic context vector and attention weights for current step
+        context, attn_weights = self.attention(decoder_hidden, encoder_outputs)
+        
+        # Concatenate embedded token and context vector as input to GRU cell
+        gru_input = torch.cat((embedded, context), dim=2) # Shape: (B, 1, embed_dim + enc_dim)
+        
+        # Update decoder GRU hidden state
+        output, decoder_hidden = self.gru(gru_input, decoder_hidden)
+        
+        # Combine decoder output, embedded input, and context vector for final projection
+        combined = torch.cat((output, embedded, context), dim=2)
+        logits = self.out(combined) # Shape: (B, 1, vocab_size)
+        
+        return logits, decoder_hidden, attn_weights
+```
+
+During training, this `forward_step` is called sequentially inside a loop over $T_y$ time steps, passing ground-truth previous tokens (Teacher Forcing) or predicted tokens to generate the full sequence of translation logits.
