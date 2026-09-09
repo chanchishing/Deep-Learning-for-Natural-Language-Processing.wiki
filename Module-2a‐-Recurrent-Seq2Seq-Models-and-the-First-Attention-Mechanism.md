@@ -480,13 +480,13 @@ Because $\overrightarrow{c}_i$ is computed at every decoder step $i$, the contex
 
 To see how encoder, attention, and decoder operate as a single unified system, we present the full sequence of mathematical operations executed during time step $i$ of the decoder forward pass.
 
-Let $\overrightarrow{x} = (x_1, \dots, x_{T_x})$ be the input sentence, $\mathcal{H} = (\overrightarrow{h}_1, \dots, \overrightarrow{h}_{T_x})$ be the bidirectional encoder hidden states, $\overrightarrow{s}_{i-1}$ be the previous decoder hidden state, and $\overrightarrow{y}_{i-1}$ be the token generated at the previous decoder step (or start-of-sequence token $\text{SOS}$ at $i=1$).
+Let $\overrightarrow{x} = (x_1, \dots, x_{T_x})$ be the input sentence, $\mathcal{H} = (\overrightarrow{h}_1, \dots, \overrightarrow{h}\_{T_x})$ be the bidirectional encoder hidden states, $\overrightarrow{s}\_{i-1}$ be the previous decoder hidden state, and $\overrightarrow{y}\_{i-1}$ be the token generated at the previous decoder step (or start-of-sequence token $\text{SOS}$ at $i=1$).
 
 The complete mathematical derivation for step $i$ proceeds as follows:
 
 $$\begin{alignat*}{4}
 && e_{i, j} &= \overrightarrow{w}_2^T \cdot \text{ReLU}\left( \mathbf{W}_s \overrightarrow{s}_{i-1} + \mathbf{W}_h \overrightarrow{h}_j \right) && \text{1. Calculate alignment energy score for position } j \\
-&& \alpha_{i, j} &= \dfrac{\exp(e_{i, j})}{\sum\limits_{k=1}^{T_x} \exp(e_{i, k})} && \text{2. Apply Softmax over source length } T_x \\
+&& \alpha_{i, j} &= \dfrac{\exp(e_{i, j})}{\sum\limits_{k=1}^{T_x} \exp(e\_{i, k})} && \text{2. Apply Softmax over source length } T_x \\
 && \overrightarrow{c}_i &= \sum\limits_{j=1}^{T_x} \alpha_{i, j} \cdot \overrightarrow{h}_j && \text{3. Compute dynamic context vector as weighted sum} \\
 && \overrightarrow{s}_i &= f_{\text{decoder}}\left( \overrightarrow{s}_{i-1}, \begin{bmatrix} \overrightarrow{y}_{i-1} \\ \overrightarrow{c}_i \end{bmatrix} \right) && \text{4. Update decoder GRU state with input token and context} \\
 && P(y_i \mid y_{<i}, \overrightarrow{x}) &= \text{Softmax}\left( \mathbf{W}_o \cdot g\left( \overrightarrow{s}_i, \overrightarrow{y}_{i-1}, \overrightarrow{c}_i \right) \right) && \text{5. Predict target vocabulary probability distribution}
@@ -494,8 +494,8 @@ $$\begin{alignat*}{4}
 
 Where:
 * $f_{\text{decoder}}$ represents the non-linear recurrent state transition function (e.g., GRU cell update).
-* $g$ represents an output projection layer combining current decoder state $\overrightarrow{s}_i$, previous output $\overrightarrow{y}_{i-1}$, and current context $\overrightarrow{c}_i$.
-* $\mathbf{W}_o$ projects the combined hidden representation into a logit vector of dimension $|V_{\text{target}}|$, followed by a Softmax to produce word probabilities.
+* $g$ represents an output projection layer combining current decoder state $\overrightarrow{s}_i$, previous output $\overrightarrow{y}\_{i-1}$, and current context $\overrightarrow{c}_i$.
+* $\mathbf{W}_o$ projects the combined hidden representation into a logit vector of dimension $|V\_{\text{target}}|$, followed by a Softmax to produce word probabilities.
 
 ## 4.4. PyTorch Paradigm and Implementation Mechanics
 
@@ -573,7 +573,7 @@ class BahdanauAttention(nn.Module):
 
 #### 4.4.2.2. The Autoregressive Decoder Loop
 
-Because the context vector $\overrightarrow{c}_i$ depends on the previous decoder state $\overrightarrow{s}_{i-1}$, decoding cannot be parallelized across the target sequence dimension $T_y$ during inference. Instead, PyTorch executes a `for` loop over time steps $i = 1, 2, \dots, T_y$:
+Because the context vector $\overrightarrow{c}_i$ depends on the previous decoder state $\overrightarrow{s}\_{i-1}$, decoding cannot be parallelized across the target sequence dimension $T_y$ during inference. Instead, PyTorch executes a `for` loop over time steps $i = 1, 2, \dots, T_y$:
 
 ```python
 class AttentionDecoderRNN(nn.Module):
