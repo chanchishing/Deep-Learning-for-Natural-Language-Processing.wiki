@@ -162,3 +162,221 @@ In the decoder self-attention layer, queries, keys, and values originate from th
 
 #### 1.3.5.3 Encoder-Decoder Cross-Attention
 In encoder-decoder cross-attention, queries ($Q$) come from the preceding decoder layer, while keys ($K$) and values ($V$) come from the final output of the encoder stack. This allows every target position in the decoder to attend across all input positions in the source sequence.
+
+# 2. Mathematical Foundations of Multi-Head Attention
+
+## 2.1 Conceptual Intuition of Attention Mechanics
+
+### 2.1.1 Selective Focus Analogy (The Smart Listener)
+In human communication, listening effectively does not mean processing every spoken word with equal importance. When listening to a complex sentence, a person naturally filters noise and focuses on key contextual terms relevant to their query.
+
+For example, if asked *"What object was damaged?"* in response to the statement *"The red car crashed into the blue truck,"* a human listener assigns higher cognitive weight to *"car"* and *"truck"* while placing lower weight on descriptive modifiers like *"red"* or *"blue"*.
+
+Standard sequence models prior to the Transformer treated all tokens through fixed-capacity recurrent representations, causing information bottlenecks. The **attention mechanism** mathematically formalizes this selective focus by calculating dynamic weights for every pair of sequence elements, allowing the model to prioritize critical token interactions dynamically.
+
+### 2.1.2 Library Information Retrieval Analogy ($Q$, $K$, and $V$)
+To understand how attention computes these dynamic weights, consider a library catalog search system:
+* **Query Vector ($\overrightarrow{q}$ / Matrix $Q$):** Represents your active search request (e.g., typing *"books about space exploration"* into a search terminal). It specifies what information the current token requires.
+* **Key Vector ($\overrightarrow{k}$ / Matrix $K$):** Represents the catalog tags, indexing metadata, or keywords attached to each book in the library (e.g., tags such as *"NASA"*, *"rockets"*, or *"astronomy"*). It describes what information a candidate token contains.
+* **Value Vector ($\overrightarrow{v}$ / Matrix $V$):** Represents the actual underlying content, knowledge payload, or text inside the books themselves.
+
+The attention algorithm calculates a compatibility score between Query $\overrightarrow{q}$ and every Key $\overrightarrow{k}$. These scores are normalized into attention weights, which dictate how much of each Value vector $\overrightarrow{v}$ is retrieved and combined to form the final contextual representation.
+
+```
+       Query (Q) ──[ "space exploration" ]
+                        │
+                        ▼  (Dot Product Compatibility)
+  Keys (K)   ──[ "NASA" ]  [ "cooking" ]  [ "rockets" ]
+                        │          │            │
+                        ▼          ▼            ▼
+  Weights (α)──[   0.45   ] [   0.05    ] [   0.50    ]  (Sum = 1.0)
+                        │          │            │
+                        ▼          ▼            ▼
+  Values (V) ──[  Book 1  ] [  Book 2   ] [  Book 3   ]
+                        │
+                        ▼  (Weighted Sum)
+  Output Representation ── 0.45(V₁) + 0.05(V₂) + 0.50(V₃)
+```
+
+## 2.2 Mathematical Formulation of Single-Head Scaled Dot-Product Attention
+
+### 2.2.1 Input Representation and Parameter Weight Projections ($W^Q, W^K, W^V$)
+Let $T$ denote the sequence length and $d_{model}$ represent the embedding feature dimension. The input sequence is represented as an embedding matrix $X \in \mathbb{R}^{T \times d_{model}}$, where each row corresponds to a token embedding vector $\overrightarrow{x}_i^\top \in \mathbb{R}^{1 \times d\_{model}}$:
+
+(**Remark**: Please distinguish the typeface difference of, $^\top$, the transpose operator and $T$, the sequence length)
+
+$$X = \begin{bmatrix} \overrightarrow{x}_1^\top \\
+                      \overrightarrow{x}_2^\top \\
+                      \vdots \\
+                      \overrightarrow{x}_T^\top
+       \end{bmatrix}_{T \times d_{model}}$$
+
+To project the shared embedding space into specialized search subspaces, the model learns three separate projection weight matrices for each attention head:
+* Query Weight Matrix: $W^Q \in \mathbb{R}^{d_{model} \times d_k}$
+* Key Weight Matrix: $W^K \in \mathbb{R}^{d_{model} \times d_k}$
+* Value Weight Matrix: $W^V \in \mathbb{R}^{d_{model} \times d_v}$
+
+where $d_k$ and $d_v$ represent the feature dimensions of the projected queries, keys, and values, respectively.
+
+### 2.2.2 Query ($Q$), Key ($K$), and Value ($V$) Matrix Formulations
+The linear projections are computed via matrix multiplication:
+
+$$Q = X W^Q \in \mathbb{R}^{T \times d_k}$$
+
+$$K = X W^K \in \mathbb{R}^{T \times d_k}$$
+
+$$V = X W^V \in \mathbb{R}^{T \times d_v}$$
+
+For individual row vectors corresponding to token position $i$:
+* Query vector: $\overrightarrow{q}_i = \overrightarrow{x}_i W^Q \in \mathbb{R}^{1 \times d_k}$
+* Key vector: $\overrightarrow{k}_i = \overrightarrow{x}_i W^K \in \mathbb{R}^{1 \times d_k}$
+* Value vector: $\overrightarrow{v}_i = \overrightarrow{x}_i W^V \in \mathbb{R}^{1 \times d_v}$
+
+### 2.2.3 Scaled Dot-Product Scoring and Row-wise Softmax Normalization
+The core attention operation computes compatibility scores between all pair combinations of queries and keys using matrix multiplication $Q K^\top \in \mathbb{R}^{T \times T}$.
+
+The raw dot product score between query position $i$ and key position $j$ is given by:
+
+$$s_{i,j} = \overrightarrow{q}_i \cdot \overrightarrow{k}_j^\top$$
+
+#### Scaling Factor ($\sqrt{d_k}$)
+For large projection dimensions $d_k$, dot products grow large in magnitude. Large inputs drive the Softmax function into regions with extremely small gradients (gradient vanishing), hampering backpropagation during training. Dividing by the scaling factor $\sqrt{d_k}$ maintains a variance of approximately $1$ across dot products, preserving stable gradient flow.
+
+#### Row-Wise Softmax
+The scaled scores are passed through a row-wise Softmax operation to compute normalized attention weights $\alpha_{i,j}$:
+
+$$\alpha_{i,j} = \dfrac{\exp\left(\dfrac{\overrightarrow{q}_i \cdot \overrightarrow{k}_j^\top}{\sqrt{d_k}}\right)}{\sum\limits_{l=1}^{T} \exp\left(\dfrac{\overrightarrow{q}_i \cdot \overrightarrow{k}_l^\top}{\sqrt{d_k}}\right)}$$
+
+In compact matrix notation, the complete **Scaled Dot-Product Attention** formula is expressed as:
+
+$$\text{Attention}(Q, K, V) = \text{softmax}\limits\left(\dfrac{Q K^\top}{\sqrt{d_k}}\right) V$$
+
+where the $\text{softmax}\limits$ operation is applied independently to each row of the matrix $\dfrac{Q K^\top}{\sqrt{d_k}}$.
+
+### 2.2.4 Step-by-Step Algebraic & Numerical Derivation ("You found me" Example)
+To solidify the algebraic operations, consider a 3-token input sequence ($T = 3$): *"You found me"*.
+
+Let the model dimension be $d_{model} = 4$ and projection dimensions be $d_k = d_v = 2$.
+
+#### Step 1: Input Matrix Definition ($X$)
+Let the input embeddings for *"You"* (row 1), *"found"* (row 2), and *"me"* (row 3) be:
+
+$$X = \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\ 0.5 & 0.6 & 0.7 & 0.8 \\ 0.9 & 1.0 & 1.1 & 1.2 \end{bmatrix}_{3 \times 4}$$
+
+#### Step 2: Weight Projection Matrices ($W^Q_1, W^K_1, W^V_1$)
+Define the projection weight matrices for Head 1 as:
+
+$$W^Q_1 = \begin{bmatrix} 0.1 & 0.2 \\ 0.0 & 0.1 \\ -0.1 & 0.0 \\ 0.2 & 0.1 \end{bmatrix}_{4 \times 2}, \quad W^K_1 = \begin{bmatrix} 0.0 & 0.1 \\ 0.1 & 0.0 \\ 0.2 & 0.1 \\ -0.1 & 0.1 \end{bmatrix}_{4 \times 2}, \quad W^V_1 = \begin{bmatrix} 0.2 & 0.0 \\ 0.0 & 0.2 \\ -0.1 & 0.1 \\ 0.1 & -0.1 \end{bmatrix}_{4 \times 2}$$
+
+#### Step 3: Computing $Q_1, K_1, V_1$ Projections
+Evaluating $Q_1 = X W^Q_1$:
+
+$$\begin{alignat*}{4}
+&& Q_1 &= \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\ 0.5 & 0.6 & 0.7 & 0.8 \\ 0.9 & 1.0 & 1.1 & 1.2 \end{bmatrix} \begin{bmatrix} 0.1 & 0.2 \\ 0.0 & 0.1 \\ -0.1 & 0.0 \\ 0.2 & 0.1 \end{bmatrix} && \text{Matrix multiplication } (3 \times 4) \times (4 \times 2) \\
+&& &= \begin{bmatrix} 0.06 & 0.08 \\ 0.14 & 0.24 \\ 0.22 & 0.40 \end{bmatrix}_{3 \times 2} && \text{Row 1: } (0.1)(0.1)+(0.2)(0)+(0.3)(-0.1)+(0.4)(0.2) = 0.06
+\end{alignat*}$$
+
+Evaluating $K_1 = X W^K_1$:
+
+$$\begin{alignat*}{4}
+&& K_1 &= \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\ 0.5 & 0.6 & 0.7 & 0.8 \\ 0.9 & 1.0 & 1.1 & 1.2 \end{bmatrix} \begin{bmatrix} 0.0 & 0.1 \\ 0.1 & 0.0 \\ 0.2 & 0.1 \\ -0.1 & 0.1 \end{bmatrix} && \text{Matrix multiplication } (3 \times 4) \times (4 \times 2) \\
+&& &= \begin{bmatrix} 0.04 & 0.08 \\ 0.12 & 0.20 \\ 0.20 & 0.32 \end{bmatrix}_{3 \times 2} && \text{Projected Key representations}
+\end{alignat*}$$
+
+Evaluating $V_1 = X W^V_1$:
+
+$$\begin{alignat*}{4}
+&& V_1 &= \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\ 0.5 & 0.6 & 0.7 & 0.8 \\ 0.9 & 1.0 & 1.1 & 1.2 \end{bmatrix} \begin{bmatrix} 0.2 & 0.0 \\ 0.0 & 0.2 \\ -0.1 & 0.1 \\ 0.1 & -0.1 \end{bmatrix} && \text{Matrix multiplication } (3 \times 4) \times (4 \times 2) \\
+&& &= \begin{bmatrix} 0.03 & 0.03 \\ 0.11 & 0.11 \\ 0.19 & 0.19 \end{bmatrix}_{3 \times 2} && \text{Projected Value representations}
+\end{alignat*}$$
+
+#### Step 4: Dot-Product Matrix $Q_1 K_1^\top$ and Scaling
+Compute raw dot products $Q_1 K_1^\top$:
+
+$$Q_1 K_1^\top = \begin{bmatrix} 0.06 & 0.08 \\ 0.14 & 0.24 \\ 0.22 & 0.40 \end{bmatrix} \begin{bmatrix} 0.04 & 0.12 & 0.20 \\ 0.08 & 0.20 & 0.32 \end{bmatrix} = \begin{bmatrix} 0.0088 & 0.0232 & 0.0376 \\ 0.0248 & 0.0648 & 0.1048 \\ 0.0408 & 0.1064 & 0.1720 \end{bmatrix}_{3 \times 3}$$
+
+Divide each entry by scaling factor $\sqrt{d_k} = \sqrt{2} \approx 1.4142$:
+
+$$\dfrac{Q_1 K_1^\top}{\sqrt{2}} = \begin{bmatrix} 0.00622 & 0.01640 & 0.02659 \\ 0.01754 & 0.04582 & 0.07410 \\ 0.02885 & 0.07524 & 0.12162 \end{bmatrix}_{3 \times 3}$$
+
+#### Step 5: Row-Wise Softmax Normalization
+Applying row-wise Softmax yields attention weights $\alpha_{i,j}$:
+
+$$\text{softmax}\limits\left(\dfrac{Q_1 K_1^\top}{\sqrt{2}}\right) = \begin{bmatrix} 0.3299 & 0.3333 & 0.3368 \\ 0.3240 & 0.3332 & 0.3428 \\ 0.3180 & 0.3331 & 0.3489 \end{bmatrix}_{3 \times 3}$$
+
+Notice that each row sums to $1.0$:
+$$\sum\limits_{j=1}^{3} \alpha_{1,j} = 0.3299 + 0.3333 + 0.3368 = 1.0000$$
+
+#### Step 6: Multiplying by $V_1$ to Produce $\text{head}_1$
+The output representation matrix $\text{head}_1 \in \mathbb{R}^{3 \times 2}$ is computed by multiplying attention weights by $V_1$:
+
+$$\text{head}_1 = \begin{bmatrix} 0.3299 & 0.3333 & 0.3368 \\ 0.3240 & 0.3332 & 0.3428 \\ 0.3180 & 0.3331 & 0.3489 \end{bmatrix} \begin{bmatrix} 0.03 & 0.03 \\ 0.11 & 0.11 \\ 0.19 & 0.19 \end{bmatrix} = \begin{bmatrix} 0.1105 & 0.1105 \\ 0.1115 & 0.1115 \\ 0.1125 & 0.1125 \end{bmatrix}_{3 \times 2}$$
+
+Each row of $\text{head}_1$ represents the context-enriched vector for tokens *"You"*, *"found"*, and *"me"* respectively.
+
+## 2.3 Extension to Multi-Head Attention Architecture
+
+### 2.3.1 Parallel Attention Head Computation
+Rather than calculating a single attention distribution with $d_k = d_{model}$, Multi-Head Attention uses $h$ parallel attention heads. 
+
+For each head $i \in \{1, 2, \dots, h\}$, independent parameter matrices $W_i^Q \in \mathbb{R}^{d_{model} \times d_k}$, $W_i^K \in \mathbb{R}^{d_{model} \times d_k}$, and $W_i^V \in \mathbb{R}^{d_{model} \times d_v}$ project the inputs into distinct subspaces. Standard practice sets $d_k = d_v = \dfrac{d_{model}}{h}$.
+
+Each head computes scaled dot-product attention independently in parallel:
+
+$$\text{head}_i = \text{Attention}\left(X W_i^Q, X W_i^K, X W_i^V\right) \in \mathbb{R}^{T \times d_v}$$
+
+### 2.3.2 Feature Concatenation and Output Projection Matrix ($W^O$)
+The output vectors from all $h$ heads are concatenated horizontally along the feature dimension to form a matrix of dimension $T \times (h \cdot d_v)$:
+
+$$\text{Concat}(\text{head}_1, \text{head}_2, \dots, \text{head}_h) \in \mathbb{R}^{T \times (h \cdot d_v)}$$
+
+Since $h \cdot d_v = h \cdot \left(\dfrac{d_{model}}{h}\right) = d_{model}$, the concatenated representation matches the original model dimension $d_{model}$.
+
+Finally, a parameter projection matrix $W^O \in \mathbb{R}^{(h \cdot d_v) \times d_{model}}$ linearly transforms the concatenated outputs back into the unified embedding space:
+
+$$\text{MultiHead}(Q, K, V) = \text{Concat}(\text{head}_1, \text{head}_2, \dots, \text{head}_h) W^O$$
+
+```
+    Input Embedding X (T × d_model)
+                 │
+   ┌─────────────┼─────────────┐
+   ▼             ▼             ▼
+[W₁^Q, W₁^K, W₁^V] [W₂^Q, W₂^K, W₂^V] ... [W_h^Q, W_h^K, W_h^V]
+   │             │             │
+   ▼             ▼             ▼
+ Head 1        Head 2        Head h   (Parallel Scaled Dot-Product)
+ (T × d_v)     (T × d_v)     (T × d_v)
+   │             │             │
+   └─────────────┼─────────────┘
+                 ▼
+      Concat(head₁, ..., head_h)  (T × h·d_v)
+                 │
+                 ▼
+            × W^O                 ((h·d_v) × d_model)
+                 │
+                 ▼
+       Final Output Matrix        (T × d_model)
+```
+
+## 2.4 End-to-End Model Training and Parameter Updates
+
+### 2.4.1 Cross-Entropy Loss and Backpropagation Gradient Flow
+The complete parameter set of the Multi-Head Attention layer consists of:
+
+$$\Theta_{MHA} = \left\{ W_1^Q, W_1^K, W_1^V, \dots, W_h^Q, W_h^K, W_h^V, W^O \right\}$$
+
+During supervised model training (such as sequence translation or autoregressive language modeling), target predictions are evaluated using standard **Cross-Entropy Loss** $\mathcal{L}$:
+
+$$\mathcal{L} = -\sum\limits_{t=1}^{T} \sum\limits_{c=1}^{C} y_{t,c} \log \hat{y}_{t,c}$$
+
+where $y_{t,c}$ is the one-hot target class indicator for token $t$, $\hat{y}_{t,c}$ is the model's predicted probability for vocabulary class $c$, and $C$ is the total vocabulary size.
+
+#### Gradient Backpropagation Path
+During backpropagation, gradients $\dfrac{\partial \mathcal{L}}{\partial \Theta}$ flow backwards through:
+1. Output Linear and Softmax layers.
+2. Output projection matrix $W^O$.
+3. Concatenation operation, splitting gradients directly into individual heads $\text{head}_i$.
+4. Softmax normalization and scaled dot-product matrix multiplications $\left(\dfrac{Q_i K_i^\top}{\sqrt{d_k}}\right) V_i$.
+5. Projection weight matrices $W_i^Q, W_i^K, W_i^V$ and token embedding matrix $X$.
+
+Because all operations in Scaled Dot-Product Attention (matrix products, scaling, Softmax) are differentiable, parameters are updated end-to-end via gradient descent algorithms (such as AdamW optimizer) without requiring reinforcement learning or non-differentiable approximations.
