@@ -287,32 +287,73 @@ $$W^Q_1 = \begin{bmatrix} 0.1 & 0.2 \\
 Evaluating $Q_1 = X W^Q_1$:
 
 $$\begin{alignat*}{4}
-&& Q_1 &= \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\ 0.5 & 0.6 & 0.7 & 0.8 \\ 0.9 & 1.0 & 1.1 & 1.2 \end{bmatrix} \begin{bmatrix} 0.1 & 0.2 \\ 0.0 & 0.1 \\ -0.1 & 0.0 \\ 0.2 & 0.1 \end{bmatrix} && \text{Matrix multiplication } (3 \times 4) \times (4 \times 2) \\
-&& &= \begin{bmatrix} 0.06 & 0.08 \\ 0.14 & 0.24 \\ 0.22 & 0.40 \end{bmatrix}_{3 \times 2} && \text{Row 1: } (0.1)(0.1)+(0.2)(0)+(0.3)(-0.1)+(0.4)(0.2) = 0.06
+&& Q_1 &= \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\
+                          0.5 & 0.6 & 0.7 & 0.8 \\
+                          0.9 & 1.0 & 1.1 & 1.2 
+          \end{bmatrix} \begin{bmatrix} 0.1 & 0.2 \\
+                                        0.0 & 0.1 \\
+                                       -0.1 & 0.0 \\
+                                        0.2 & 0.1
+                        \end{bmatrix} && \text{Matrix multiplication } (3 \times 4) \times (4 \times 2) \\
+&& &= \begin{bmatrix} 0.06 & 0.08 \\
+                      0.14 & 0.24 \\
+                      0.22 & 0.40
+      \end{bmatrix}_{3 \times 2} && \text{Row 1: } (0.1)(0.1)+(0.2)(0)+(0.3)(-0.1)+(0.4)(0.2) = 0.06
 \end{alignat*}$$
 
 Evaluating $K_1 = X W^K_1$:
 
 $$\begin{alignat*}{4}
-&& K_1 &= \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\ 0.5 & 0.6 & 0.7 & 0.8 \\ 0.9 & 1.0 & 1.1 & 1.2 \end{bmatrix} \begin{bmatrix} 0.0 & 0.1 \\ 0.1 & 0.0 \\ 0.2 & 0.1 \\ -0.1 & 0.1 \end{bmatrix} && \text{Matrix multiplication } (3 \times 4) \times (4 \times 2) \\
-&& &= \begin{bmatrix} 0.04 & 0.08 \\ 0.12 & 0.20 \\ 0.20 & 0.32 \end{bmatrix}_{3 \times 2} && \text{Projected Key representations}
+&& K_1 &= \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\
+                          0.5 & 0.6 & 0.7 & 0.8 \\
+                          0.9 & 1.0 & 1.1 & 1.2 
+          \end{bmatrix} \begin{bmatrix} 0.0 & 0.1 \\
+                                        0.1 & 0.0 \\
+                                        0.2 & 0.1 \\
+                                       -0.1 & 0.1 
+                        \end{bmatrix} && \text{Matrix multiplication } (3 \times 4) \times (4 \times 2) \\
+&& &= \begin{bmatrix} 0.04 & 0.08 \\
+                      0.12 & 0.20 \\
+                      0.20 & 0.32 
+      \end{bmatrix}_{3 \times 2} && \text{Projected Key representations}
 \end{alignat*}$$
 
 Evaluating $V_1 = X W^V_1$:
 
 $$\begin{alignat*}{4}
-&& V_1 &= \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\ 0.5 & 0.6 & 0.7 & 0.8 \\ 0.9 & 1.0 & 1.1 & 1.2 \end{bmatrix} \begin{bmatrix} 0.2 & 0.0 \\ 0.0 & 0.2 \\ -0.1 & 0.1 \\ 0.1 & -0.1 \end{bmatrix} && \text{Matrix multiplication } (3 \times 4) \times (4 \times 2) \\
-&& &= \begin{bmatrix} 0.03 & 0.03 \\ 0.11 & 0.11 \\ 0.19 & 0.19 \end{bmatrix}_{3 \times 2} && \text{Projected Value representations}
+&& V_1 &= \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\
+                          0.5 & 0.6 & 0.7 & 0.8 \\
+                          0.9 & 1.0 & 1.1 & 1.2 
+          \end{bmatrix} \begin{bmatrix} 0.2 & 0.0 \\
+                                        0.0 & 0.2 \\
+                                       -0.1 & 0.1 \\
+                                       0.1 & -0.1 
+                        \end{bmatrix} && \text{Matrix multiplication } (3 \times 4) \times (4 \times 2) \\
+&& &= \begin{bmatrix} 0.03 & 0.03 \\
+                      0.11 & 0.11 \\
+                      0.19 & 0.19 
+      \end{bmatrix}_{3 \times 2} && \text{Projected Value representations}
 \end{alignat*}$$
 
 #### Step 4: Dot-Product Matrix $Q_1 K_1^\top$ and Scaling
 Compute raw dot products $Q_1 K_1^\top$:
 
-$$Q_1 K_1^\top = \begin{bmatrix} 0.06 & 0.08 \\ 0.14 & 0.24 \\ 0.22 & 0.40 \end{bmatrix} \begin{bmatrix} 0.04 & 0.12 & 0.20 \\ 0.08 & 0.20 & 0.32 \end{bmatrix} = \begin{bmatrix} 0.0088 & 0.0232 & 0.0376 \\ 0.0248 & 0.0648 & 0.1048 \\ 0.0408 & 0.1064 & 0.1720 \end{bmatrix}_{3 \times 3}$$
+$$Q_1 K_1^\top = \begin{bmatrix} 0.06 & 0.08 \\
+                                 0.14 & 0.24 \\
+                                 0.22 & 0.40 
+                 \end{bmatrix} \begin{bmatrix} 0.04 & 0.12 & 0.20 \\
+                                               0.08 & 0.20 & 0.32 
+                               \end{bmatrix} = \begin{bmatrix} 0.0088 & 0.0232 & 0.0376 \\
+                                                               0.0248 & 0.0648 & 0.1048 \\
+                                                               0.0408 & 0.1064 & 0.1720 
+                                               \end{bmatrix}_{3 \times 3}$$
 
 Divide each entry by scaling factor $\sqrt{d_k} = \sqrt{2} \approx 1.4142$:
 
-$$\dfrac{Q_1 K_1^\top}{\sqrt{2}} = \begin{bmatrix} 0.00622 & 0.01640 & 0.02659 \\ 0.01754 & 0.04582 & 0.07410 \\ 0.02885 & 0.07524 & 0.12162 \end{bmatrix}_{3 \times 3}$$
+$$\dfrac{Q_1 K_1^\top}{\sqrt{2}} = \begin{bmatrix} 0.00622 & 0.01640 & 0.02659 \\
+                                                   0.01754 & 0.04582 & 0.07410 \\
+                                                   0.02885 & 0.07524 & 0.12162
+                                   \end{bmatrix}_{3 \times 3}$$
 
 #### Step 5: Row-Wise Softmax Normalization
 Applying row-wise Softmax yields attention weights $\alpha_{i,j}$:
