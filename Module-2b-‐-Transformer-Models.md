@@ -7,7 +7,7 @@ In Recurrent Neural Networks (RNNs), LSTMs, and GRUs, sequence processing is inh
 
 $$\overrightarrow{h}_t = f(\overrightarrow{x}_t, \overrightarrow{h}\_{t-1})$$
 
-Because $\overrightarrow{h}_t$ depends directly on $\overrightarrow{h}\_{t-1}$, computation at time step $t$ cannot commence until time step $t-1$ has fully completed.
+Because $\overrightarrow{h}\_t$ depends directly on $\overrightarrow{h}\_{t-1}$, computation at time step $t$ cannot commence until time step $t-1$ has fully completed.
 
 ### 1.1.2 Impediment to Parallelization and Computational Efficiency
 This strict sequential dependency creates a computational bottleneck during GPU hardware acceleration. Modern accelerators (such as GPUs) achieve efficiency by executing thousands of matrix operations concurrently. However, the step-by-step nature of recurrence forces execution across time steps to be strictly serialized across sequence length $T$. Consequently, training time scales linearly with sequence length $T$, severely limiting the feasibility of training on long text sequences or massive datasets.
@@ -64,7 +64,7 @@ $$\overrightarrow{PE}_{(pos, 2i)} = \sin\left(\dfrac{pos}{10000^{\dfrac{2i}{d_{m
 
 $$\overrightarrow{PE}_{(pos, 2i+1)} = \cos\left(\dfrac{pos}{10000^{\dfrac{2i}{d_{model}}}}\right)$$
 
-Each individual formula evaluation yields a scalar value in the range $[-1, 1]$. By computing these scalar values across all $d_{model}$ dimensions, we assemble a full positional encoding vector $\overrightarrow{PE}_{(pos)} \in \mathbb{R}^{d_{model}}$ for position $pos$:
+Each individual formula evaluation yields a scalar value in the range $[-1, 1]$. By computing these scalar values across all $d_{model}$ dimensions, we assemble a full positional encoding vector $\overrightarrow{PE}\_{(pos)} \in \mathbb{R}^{d_{model}}$ for position $pos$:
 
 $$\overrightarrow{PE}_{(pos)} = \begin{bmatrix} 
 \sin\left(\dfrac{pos}{10000^{0/d_{model}}}\right) \\ 
