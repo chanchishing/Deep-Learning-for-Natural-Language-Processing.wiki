@@ -434,11 +434,11 @@ $$\text{MultiHead}(Q, K, V) = \text{Concat}(\text{head}_1, \text{head}_2, \dots,
 ### 2.4.1 Cross-Entropy Loss and Backpropagation Gradient Flow
 The complete parameter set of the Multi-Head Attention layer consists of:
 
-$$\Theta_{MHA} = \left\{ W_1^Q, W_1^K, W_1^V, \dots, W_h^Q, W_h^K, W_h^V, W^O \right\}$$
+$$\Theta_{MHA} = \left\\{ W_1^Q, W_1^K, W_1^V, \dots, W_h^Q, W_h^K, W_h^V, W^O \right\\\}$$
 
 During supervised model training (such as sequence translation or autoregressive language modeling), target predictions are evaluated using standard **Cross-Entropy Loss** $\mathcal{L}$:
 
-$$\mathcal{L} = -\sum\limits_{t=1}^{T} \sum\limits_{c=1}^{C} y_{t,c} \log \hat{y}_{t,c}$$
+$$\mathcal{L} = -\sum\limits_{t=1}^{T} \sum\limits_{c=1}^{C} y_{t,c} \log~\hat{y}_{t,c}$$
 
 where $y_{t,c}$ is the one-hot target class indicator for token $t$, $\hat{y}_{t,c}$ is the model's predicted probability for vocabulary class $c$, and $C$ is the total vocabulary size.
 
