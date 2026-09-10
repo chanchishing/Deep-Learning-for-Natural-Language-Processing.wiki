@@ -577,3 +577,79 @@ The objective function combines the task-specific supervised loss $\mathcal{L}\_
 $$\mathcal{L}_{final}(\mathcal{C}) = \mathcal{L}_{task}(\mathcal{C}) + \lambda \mathcal{L}_{LM}(\mathcal{C})$$
 
 where $\lambda$ is a hyperparameter weighting the auxiliary pre-training loss. This transfer learning approach demonstrated that Transformer models pre-trained on general language modeling could easily adapt to diverse downstream NLP tasks with minimal task-specific architectural modifications.
+
+# 4. Variants and Categorization of Attention Mechanisms
+
+## 4.1 Attention as a Generalized Weighting Paradigm
+Rather than representing a single fixed model architecture, the term **attention mechanism** defines a generalized conceptual paradigm for dynamically weighting input information based on its task-specific relevance.
+
+Formally, an attention function maps a query vector $\overrightarrow{q}$ and a set of key-value vector pairs $(\overrightarrow{k}_j, \overrightarrow{v}_j)$ to a contextual output vector $\overrightarrow{o}$. The output is constructed as a weighted sum of the value vectors, where the weight assigned to each value vector is determined by a compatibility scoring function comparing query $\overrightarrow{q}$ against corresponding key $\overrightarrow{k}_j$:
+
+$$\overrightarrow{o} = \sum\limits_{j=1}^{T} \alpha_j \overrightarrow{v}_j$$
+
+$$\alpha_j = \dfrac{\exp\left(score(\overrightarrow{q}, \overrightarrow{k}_j)\right)}{\sum\limits_{l=1}^{T} \exp\left(score(\overrightarrow{q}, \overrightarrow{k}_l)\right)}$$
+
+This framework enables neural network models to dynamically route, select, and filter information across sequence processing tasks.
+
+## 4.2 Taxonomies of Attention Mechanisms
+
+### 4.2.1 Soft Attention vs. Hard Attention (Differentiability & Training Optimization)
+Attention mechanisms are broadly classified according to how weights are assigned across sequence inputs:
+
+* **Soft Attention:**
+  * **Mechanism:** Assigns continuous, probabilistic attention weights $\alpha_j \in [0, 1]$ across all candidate inputs, applying a smooth, soft mask over the entire sequence.
+  * **Differentiability:** Fully differentiable with respect to model parameters.
+  * **Optimization:** Allows end-to-end model optimization using standard backpropagation and gradient descent algorithms (e.g., Bahdanau et al., 2015; Vaswani et al., 2017).
+* **Hard Attention:**
+  * **Mechanism:** Makes discrete, categorical selections, picking specific input elements to attend to (weight $= 1$) while completely ignoring others (weight $= 0$).
+  * **Differentiability:** Non-differentiable due to discrete selection boundaries.
+  * **Optimization:** Cannot be trained directly via standard backpropagation; requires stochastic gradient estimation techniques, sampling methods, or reinforcement learning policies (e.g., REINFORCE algorithm).
+
+### 4.2.2 Global (Entire Input) vs. Local (Partial Input) Coverage
+Attention mechanisms also vary in the contextual scope of candidate token positions evaluated during decoding:
+
+* **Global Attention:**
+  * **Mechanism:** Computes compatibility scores across all input positions in the source sequence ($T$ tokens).
+  * **Trade-offs:** Provides complete contextual accuracy and long-range dependency modeling, but incurs higher computational complexity ($O(T^2)$ for sequence-wide self-attention).
+* **Local Attention:**
+  * **Mechanism:** Restricts compatibility scoring to a localized, bounded window of input tokens centered around a target focal position.
+  * **Trade-offs:** Significantly reduces computational overhead, but risks missing critical long-range dependencies that fall outside the local window.
+
+### 4.2.3 Integration of Internal Context vs. External Information/Memory
+Attention functions can be categorized by the underlying source of key-value information:
+
+* **Internal Context Attention:** Operates directly on hidden representations generated within the sequence processing pipeline (e.g., encoder self-attention, decoder masked self-attention, and cross-attention).
+* **External Information/Memory Attention:** Extends the attention paradigm to query external knowledge repositories, memory banks, or secondary databases. The model generates queries to evaluate keys indexing an external memory structure, retrieving relevant external value payloads to augment current token representations.
+
+## 4.3 Comparative Evolution of Attention Scoring Functions
+The core mathematical distinction between different attention implementations lies in the design of the scoring function $score(\overrightarrow{q}, \overrightarrow{k})$, which measures the compatibility between query vector $\overrightarrow{q} \in \mathbb{R}^{d_q}$ and key vector $\overrightarrow{k} \in \mathbb{R}^{d_k}$.
+
+### 4.3.1 Additive Attention (Bahdanau et al., 2015)
+Introduced by Bahdanau et al. (2015) for neural machine translation, additive attention computes alignment scores using a single-hidden-layer feed-forward network with a non-linear $\tanh$ activation function:
+
+$$score_{\text{additive}}(\overrightarrow{q}, \overrightarrow{k}) = \overrightarrow{v}_a^\top \tanh\left(W_q \overrightarrow{q} + W_k \overrightarrow{k}\right)$$
+
+where $W_q \in \mathbb{R}^{d_a \times d_q}$ and $W_k \in \mathbb{R}^{d_a \times d_k}$ are learnable projection matrices, and $\overrightarrow{v}_a \in \mathbb{R}^{d_a}$ is a learnable weight vector. While highly expressive, additive attention requires feed-forward parameter evaluations for every pair interaction, making it computationally expensive for long sequences.
+
+### 4.3.2 General Attention (Luong et al., 2015)
+Proposed by Luong et al. (2015), general attention simplifies compatibility computation by introducing a bilinear weight matrix $W_a \in \mathbb{R}^{d_q \times d_k}$:
+
+$$score_{\text{general}}(\overrightarrow{q}, \overrightarrow{k}) = \overrightarrow{q}^\top W_a \overrightarrow{k}$$
+
+The weight matrix $W_a$ transforms key representations to match the dimension of query vectors, allowing parameter-driven bilinear interaction without requiring intermediate $\tanh$ activations.
+
+### 4.3.3 Dot-Product Attention (Luong et al., 2015)
+Also proposed by Luong et al. (2015), dot-product attention eliminates the intermediate parameter matrix $W_a$, computing compatibility directly via vector dot products:
+
+$$score_{\text{dot}}(\overrightarrow{q}, \overrightarrow{k}) = \overrightarrow{q}^\top \overrightarrow{k}$$
+
+* **Prerequisite:** Requires queries and keys to share identical vector dimensions ($d_q = d_k$).
+* **Efficiency:** Extremely fast and memory-efficient because it relies entirely on optimized matrix multiplication algorithms without requiring additional parameter projections.
+
+### 4.3.4 Scaled Dot-Product Attention (Vaswani et al., 2017)
+Introduced by Vaswani et al. (2017) in the Transformer architecture, scaled dot-product attention modifies standard dot-product attention by incorporating a scaling factor $\dfrac{1}{\sqrt{d_k}}$:
+
+$$score_{\text{scaled}}(\overrightarrow{q}, \overrightarrow{k}) = \dfrac{\overrightarrow{q}^\top \overrightarrow{k}}{\sqrt{d_k}}$$
+
+* **Motivation:** For large projection dimensions $d_k$, raw dot products $\overrightarrow{q}^\top \overrightarrow{k}$ grow large in magnitude. Passing large values through Softmax pushes the function into regions with extremely small gradients, leading to vanishing gradients during backpropagation.
+* **Impact:** Dividing by $\sqrt{d_k}$ scales the dot products to maintain a stable unit variance, preserving healthy gradient flow during end-to-end model training.
