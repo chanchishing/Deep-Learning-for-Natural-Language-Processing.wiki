@@ -358,7 +358,10 @@ $$\dfrac{Q_1 K_1^\top}{\sqrt{2}} = \begin{bmatrix} 0.00622 & 0.01640 & 0.02659 \
 #### Step 5: Row-Wise Softmax Normalization
 Applying row-wise Softmax yields attention weights $\alpha_{i,j}$:
 
-$$\text{softmax}\limits\left(\dfrac{Q_1 K_1^\top}{\sqrt{2}}\right) = \begin{bmatrix} 0.3299 & 0.3333 & 0.3368 \\ 0.3240 & 0.3332 & 0.3428 \\ 0.3180 & 0.3331 & 0.3489 \end{bmatrix}_{3 \times 3}$$
+$$\text{softmax}\left(\dfrac{Q_1 K_1^\top}{\sqrt{2}}\right) = \begin{bmatrix} 0.3299 & 0.3333 & 0.3368 \\
+                                                                              0.3240 & 0.3332 & 0.3428 \\
+                                                                              0.3180 & 0.3331 & 0.3489 
+                                                               \end{bmatrix}_{3 \times 3}$$
 
 Notice that each row sums to $1.0$:
 $$\sum\limits_{j=1}^{3} \alpha_{1,j} = 0.3299 + 0.3333 + 0.3368 = 1.0000$$
@@ -366,9 +369,21 @@ $$\sum\limits_{j=1}^{3} \alpha_{1,j} = 0.3299 + 0.3333 + 0.3368 = 1.0000$$
 #### Step 6: Multiplying by $V_1$ to Produce $\text{head}_1$
 The output representation matrix $\text{head}_1 \in \mathbb{R}^{3 \times 2}$ is computed by multiplying attention weights by $V_1$:
 
-$$\text{head}_1 = \begin{bmatrix} 0.3299 & 0.3333 & 0.3368 \\ 0.3240 & 0.3332 & 0.3428 \\ 0.3180 & 0.3331 & 0.3489 \end{bmatrix} \begin{bmatrix} 0.03 & 0.03 \\ 0.11 & 0.11 \\ 0.19 & 0.19 \end{bmatrix} = \begin{bmatrix} 0.1105 & 0.1105 \\ 0.1115 & 0.1115 \\ 0.1125 & 0.1125 \end{bmatrix}_{3 \times 2}$$
+$$\text{head}_1 = \begin{bmatrix} 0.3299 & 0.3333 & 0.3368 \\
+                                  0.3240 & 0.3332 & 0.3428 \\
+                                  0.3180 & 0.3331 & 0.3489 
+                  \end{bmatrix} \begin{bmatrix} 0.03 & 0.03 \\
+                                                0.11 & 0.11 \\
+                                                0.19 & 0.19 
+                                \end{bmatrix} = \begin{bmatrix} 0.1105 & 0.1105 \\
+                                                                0.1115 & 0.1115 \\
+                                                                0.1125 & 0.1125
+                                                \end{bmatrix}_{3 \times 2}$$
 
 Each row of $\text{head}_1$ represents the context-enriched vector for tokens *"You"*, *"found"*, and *"me"* respectively.
+
+
+
 
 ## 2.3 Extension to Multi-Head Attention Architecture
 
