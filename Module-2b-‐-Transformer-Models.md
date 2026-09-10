@@ -256,7 +256,7 @@ where the $\text{softmax}$ operation is applied independently to each row of the
 ### 2.2.4 Step-by-Step Algebraic & Numerical Derivation ("You found me" Example)
 To solidify the algebraic operations, consider a 3-token input sequence ($T = 3$): *"You found me"*.
 
-Let the model dimension be $d_{model} = 4$ and projection dimensions be $d_k = d_v = 2$.
+Let the model dimension be $d_{model} = 4$ and projection dimensions be $d_k = d_v = 2$ for a Head of Multi-Head attention.
 
 #### Step 1: Input Matrix Definition ($X$)
 Let the input embeddings for *"You"* (row 1), *"found"* (row 2), and *"me"* (row 3) be:
@@ -267,7 +267,7 @@ $$X = \begin{bmatrix} 0.1 & 0.2 & 0.3 & 0.4 \\
       \end{bmatrix}_{3 \times 4}$$
 
 #### Step 2: Weight Projection Matrices ($W^Q_1, W^K_1, W^V_1$)
-Define the projection weight matrices for Head 1 as:
+Define the projection weight matrices for one of the Heads, **Head 1** (Note the $W^Q, W^K, W^V$ matrices are subscripted with $1$) as:
 
 $$W^Q_1 = \begin{bmatrix} 0.1 & 0.2 \\
                           0.0 & 0.1 \\
