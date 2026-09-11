@@ -308,12 +308,18 @@ Despite fast initial convergence, standard Adam paired with traditional $L_2$ re
 ### 2.4.1 Distinction and Independence of Weight Decay and $L_2$ Regularization
 While often used interchangeably, **Weight Decay** and **$L_2$ Regularization** are distinct concepts:
 * **$L_2$ Regularization**: Adds a quadratic penalty term $\frac{1}{2}\lambda \|\overrightarrow{w}\|^2$ to the loss function $\mathcal{L}(\overrightarrow{w})$, producing a modified gradient $\overrightarrow{g}_t + \lambda \overrightarrow{w}_t$.
-* **Weight Decay**: Subtracts a proportion $\eta \lambda \overrightarrow{w}_t$ directly from parameters during update: $\overrightarrow{w}_{t+1} = (1 - \eta \lambda)\overrightarrow{w}_t - \dots$
+* **Weight Decay**: Subtracts a proportion $\eta \lambda \overrightarrow{w}_t$ directly from parameters during update: $\overrightarrow{w}\_{t+1} = (1 - \eta \lambda)\overrightarrow{w}_t - \dots$
 
 ### 2.4.2 Mathematical Equivalence of $L_2$ Regularization and Weight Decay in Vanilla SGD
-In vanilla SGD, the parameter update under $L_2$ regularization is:
+In standard SGD, adding an $L_2$ regularization penalty $\dfrac{\lambda}{2} \|\overrightarrow{w}\|^2$ to the loss function $L(\overrightarrow{w})$ is mathematically identical to applying explicit weight decay:
 
-$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \eta (\overrightarrow{g}_t + \lambda \overrightarrow{w}_t) = (1 - \eta \lambda)\overrightarrow{w}_t - \eta \overrightarrow{g}_t$$
+$$\begin{alignat*}{4}
+&& \nabla_{\overrightarrow{w}} \left( L(\overrightarrow{w}) + \dfrac{\lambda}{2} \|\overrightarrow{w}\|^2 \right) &= \nabla_{\overrightarrow{w}} L(\overrightarrow{w}) + \lambda \overrightarrow{w} && \text{Compute gradient of regularized loss} \\
+&& \overrightarrow{w}_{t+1} &= \overrightarrow{w}_t - \eta \left( \overrightarrow{g}_t + \lambda \overrightarrow{w}_t \right) && \text{Substitute into SGD update step} \\
+&& &= (1 - \eta \lambda) \overrightarrow{w}_t - \eta \overrightarrow{g}_t && \text{Rearrange terms to isolate weight decay}
+\end{alignat*}$$
+
+
 
 Here, $L_2$ regularization is **mathematically identical** to direct weight decay.
 
