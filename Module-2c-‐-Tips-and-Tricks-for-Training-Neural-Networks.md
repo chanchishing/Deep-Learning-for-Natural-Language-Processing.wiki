@@ -323,17 +323,25 @@ $$\begin{alignat*}{4}
 
 Here, $L_2$ regularization is **mathematically identical** to direct weight decay.
 
+
 ### 2.4.3 Breakdown of Equivalence in Adaptive Optimizers (Loshchilov & Hutter, 2017)
 Loshchilov & Hutter (2017) demonstrated that in adaptive algorithms like Adam, $L_2$ regularization and Weight Decay are **NOT equivalent**.
 
-When $L_2$ regularization is applied to Adam, the modified gradient $(\overrightarrow{g}_t + \lambda \overrightarrow{w}_t)$ enters both the 1st moment ($\overrightarrow{m}_t$) and 2nd moment ($\overrightarrow{v}_t$) estimates:
+The mechanism behind why the modified gradient enters both moment estimates:
+1. **$L_2$ Regularization Modifies the Loss First**: It adds a weight penalty directly to the loss function ($\mathcal{L}_{\text{total}} = \mathcal{L} + \frac{1}{2}\lambda \|\overrightarrow{w}\|^2$).
+2. **Backpropagation Outputs a Single Combined Gradient**: Autograd computes the gradient of $\mathcal{L}_{\text{total}}$, producing the modified gradient $\overrightarrow{g}'_t = \overrightarrow{g}_t + \lambda \overrightarrow{w}_t$.
+3. **Adam Blindly Processes $\overrightarrow{g}'_t$**: Adam does not separate the loss gradient from the weight penalty—it feeds $\overrightarrow{g}'_t$ directly into both moving average estimates:
+   * **1st Moment ($\overrightarrow{m}_t$)**: tracks $\overrightarrow{g}'_t = \overrightarrow{g}_t + \lambda \overrightarrow{w}_t$
+   * **2nd Moment ($\overrightarrow{v}_t$)**: tracks $(\overrightarrow{g}'_t)^2 = (\overrightarrow{g}_t + \lambda \overrightarrow{w}_t)^2$
+
+As a result, when $L_2$ regularization is applied to Adam, the weight update equation becomes:
 
 $$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \dfrac{\eta}{\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon} \odot \left( \hat{\overrightarrow{m}}_t + \lambda \overrightarrow{w}_t \right)$$
 
 ### 2.4.4 Rescaling Distortion of $L_2$ Penalty by Adaptive Variance ($\,\sqrt{\hat{\overrightarrow{v}}_t}\, $) in Adam
 Because the $L_2$ penalty term $\lambda \overrightarrow{w}_t$ is divided by $\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon$:
-* Parameters with **large gradients** (large $\sqrt{\hat{\overrightarrow{v}}_t}$) have their regularization penalty **suppressed / scaled down**.
-* Parameters with **small gradients** (small $\sqrt{\hat{\overrightarrow{v}}_t}$) have their regularization penalty **amplified / scaled up**.
+* Parameters with **large historical gradients** (large $\sqrt{\hat{\overrightarrow{v}}_t}$) have their regularization penalty suppressed / scaled down **instead of receiving full regularization**.
+* Parameters with **small historical gradients** (small $\sqrt{\hat{\overrightarrow{v}}_t}$) have their regularization penalty amplified / scaled up **instead of being regularized at a constant rate**.
 
 This distorts regularization, penalizing small-gradient weights disproportionately and failing to regularize large-gradient weights.
 
