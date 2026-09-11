@@ -243,20 +243,20 @@ $$\overrightarrow{v}_t = \beta_2 \overrightarrow{v}_{t-1} + (1 - \beta_2) \overr
 
 where $\overrightarrow{g}_t^2$ denotes element-wise squaring.
 
-### 2.3.3 Notation Disambiguation: Physics Notation ($\,\overrightarrow{v}_t\,$ in SGD) vs. Statistical Notation ($\,\overrightarrow{v}_t\,$ in Adam)
+### 2.3.3 Notation Disambiguation: Physics Notation ($\overrightarrow{v}_t$ in SGD) vs. Statistical Notation ($\overrightarrow{v}_t$ in Adam)
 A common point of confusion stems from variable naming in original research papers:
-* **In SGD with Momentum (Physics Notation)**: $\overrightarrow{v}_t$ stands for **Velocity** ($\,\mathbf{v}\,$elocity), tracking the 1st moment (gradient direction).
-* **In Adam (Statistical Notation)**: $\overrightarrow{v}_t$ stands for **Variance** ($\,\mathbf{v}\,$ariance / 2nd moment $\mathbb{E}[\overrightarrow{g}_t^2]$), tracking squared gradient magnitude.
+* **In SGD with Momentum (Physics Notation)**: $\overrightarrow{v}_t$ stands for **Velocity**, tracking the 1st moment (gradient direction).
+* **In Adam (Statistical Notation)**: $\overrightarrow{v}_t$ stands for **Variance** (2nd moment $\mathbb{E}[\overrightarrow{g}_t^2]$), tracking squared gradient magnitude.
 
 ### 2.3.4 Structural Equivalence: Momentum Velocity ($\,\overrightarrow{v}_t\,$) $\equiv$ Adam 1st Moment ($\,\overrightarrow{m}_t\,$)
 To align the mathematical concepts across optimizers:
 * SGD with Momentum's velocity vector $\overrightarrow{v}_t$ corresponds structurally to Adam's first moment estimate $\overrightarrow{m}_t$.
-* SGD with momentum does **not** track a 2nd moment, whereas Adam tracks both the 1st moment ($\overrightarrow{m}_t$) and 2nd moment ($\overrightarrow{v}_t$).
+* SGD with Momentum does **not** track a 2nd moment, whereas Adam tracks both the 1st moment ($\overrightarrow{m}_t$) and 2nd moment ($\overrightarrow{v}_t$).
 
 ### 2.3.5 Adam Hyperparameters: $\beta_1$, $\beta_2$, and PyTorch `betas` Tuple
 Adam introduces two exponential decay hyperparameters:
-* **$\beta_1$ (1st Moment Decay)**: Default $0.9$. Controls momentum memory horizon.
-* **$\beta_2$ (2nd Moment Decay)**: Default $0.999$ (or $0.98$/$0.99$ for Transformer models). Controls second-moment variance memory horizon.
+* **$\beta_1$ (1st Moment Decay)**: PyTroch Default $0.9$. Controls momentum memory horizon.
+* **$\beta_2$ (2nd Moment Decay)**: PyTroch Default $0.999$ Controls second-moment variance memory horizon.
 
 In PyTorch, these are passed via the `betas` tuple:
 
@@ -266,7 +266,7 @@ import torch.optim as optim
 optimizer = optim.Adam(model.parameters(), lr=1e-3, betas=(0.9, 0.999), eps=1e-8)
 ```
 
-### 2.3.6 Zero-Initialization Bias Problem ($\,\overrightarrow{m}_0 = \overrightarrow{0}, \overrightarrow{v}_0 = \overrightarrow{0}\, $)
+### 2.3.6 Zero-Initialization Bias Problem ($\overrightarrow{m}_0 = \overrightarrow{0}, \overrightarrow{v}_0 = \overrightarrow{0} $)
 Because $\overrightarrow{m}_0$ and $\overrightarrow{v}_0$ are initialized to zero vectors at step $t=0$, raw moving averages $\overrightarrow{m}_t$ and $\overrightarrow{v}_t$ are heavily biased toward zero during initial training steps (e.g., at $t=1$, $\overrightarrow{m}_1 = (1 - \beta_1)\overrightarrow{g}_1 = 0.1\overrightarrow{g}_1$).
 
 ### 2.3.7 Bias Correction Derivations ($\,\hat{\overrightarrow{m}}_t\,$ and $\,\hat{\overrightarrow{v}}_t\,$) and Convergence Behavior ($t \to \infty$)
