@@ -139,6 +139,231 @@ An alternative paradigm is training for a fixed total duration (e.g., maximum li
 * **Patience-Based Early Stopping**: Dynamically terminates execution as soon as degradation is sustained for $\tau$ steps. Achieves regularization and saves computational runtime.
 * **Fixed Max-Epoch Checkpointing**: Executes all $M$ epochs regardless of validation loss behavior, selecting $\overrightarrow{\theta}_{\text{best}}$ post-hoc. While it achieves equivalent model regularization, it forfeits computational efficiency by running unneeded epochs past convergence.
 
+# 2. Optimization Algorithms
+
+## 2.1 Limitations of Vanilla Stochastic Gradient Descent (SGD)
+
+### 2.1.1 Standard SGD Update Mechanics
+In standard neural network training, parameters are updated iteratively using Stochastic Gradient Descent (SGD). Given a vector of trainable parameters $\overrightarrow{w} \in \mathbb{R}^d$ and an objective loss function $L(\overrightarrow{w})$, the gradient vector at step $t$ is defined as:
+
+$$\overrightarrow{g}_t = \nabla_{\overrightarrow{w}} L(\overrightarrow{w}_t)$$
+
+The standard SGD parameter update equation modifies model parameters by stepping in the direction opposite to the current gradient vector:
+
+$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \eta \overrightarrow{g}_t$$
+
+where $\eta > 0$ represents the global scalar learning rate.
+
+### 2.1.2 Hyperparameter Sensitivity of Global Learning Rate ($\,\eta\,$)
+Vanilla SGD relies entirely on a single global learning rate $\eta$ applied uniformly across all parameter dimensions and throughout the entirety of training:
+* **Setting $\eta$ Too Small**: Leads to extremely sluggish convergence rates, causing the optimizer to get stuck in local plateaus or consume excessive compute budget.
+* **Setting $\eta$ Too Large**: Causes parameter updates to overshoot local minima, inducing severe loss oscillations or catastrophic divergence where loss explodes to infinity.
+
+### 2.1.3 Uniform Parameter Scaling Limitations
+Vanilla SGD applies identical learning rate scaling $\eta$ to every single weight in the network regardless of individual gradient magnitudes:
+* **Frequent / Dense Features**: Receive frequent large gradient updates, which can destabilize learning unless $\eta$ is small.
+* **Infrequent / Sparse Features**: Receive small or zero gradient updates on most steps, causing their learning to stall if $\eta$ is tuned conservatively for dense features.
+
+### 2.1.4 Pathology of Oscillations in Ill-Conditioned Ravines
+In complex loss landscapes featuring steep ravines (where surface curvature is significantly steeper along one coordinate direction than another), vanilla SGD suffers from severe oscillatory behavior:
+* Gradients across the steep ravine walls are very large in magnitude and frequently flip signs from step to step.
+* Gradients along the gentle ravine floor toward the minimum are small in magnitude.
+* Vanilla SGD spends most of its step capacity oscillating back and forth across the steep walls rather than moving along the floor toward the optimum.
+
+```python
+import torch
+import torch.nn as nn
+import torch.optim as optim
+
+# Vanilla SGD in PyTorch
+model = nn.Linear(10, 2)
+optimizer = optim.SGD(model.parameters(), lr=0.01)
+
+# Single Optimization Step
+optimizer.zero_grad()
+outputs = model(torch.randn(5, 10))
+loss = outputs.sum()
+loss.backward()
+optimizer.step()
+```
+
+---
+
+## 2.2 SGD with Momentum
+
+### 2.2.1 Exponentially Weighted Averages of Historical Gradients
+To overcome the oscillatory behavior of vanilla SGD, SGD with momentum incorporates historical gradient trajectory into parameter updates. The algorithm maintains an exponentially weighted moving average of past gradient vectors, termed the velocity vector $\overrightarrow{v}_t$.
+
+The update equations at iteration step $t$ are given by:
+
+$$\overrightarrow{v}_t = \gamma \overrightarrow{v}_{t-1} + \eta \overrightarrow{g}_t$$
+
+$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \overrightarrow{v}_t$$
+
+where $\gamma \in [0, 1)$ represents the momentum decay coefficient (typically set to $0.9$).
+
+### 2.2.2 Physical Intuition: Heavy Ball Rolling Down a Hilly Surface
+The mathematical intuition behind momentum mirrors a heavy ball rolling down a physical loss surface:
+* **Oscillation Dampening**: Across steep ravine walls where gradients frequently flip signs (e.g., $+g$ then $-g$), historical terms in $\overrightarrow{v}_t$ cancel each other out, smoothing lateral oscillations.
+* **Accumulated Acceleration**: Along persistent directions where gradients consistently point toward the minimum, momentum terms accumulate, accelerating velocity down the floor toward the optimum.
+
+### 2.2.3 Velocity Vector ($\overrightarrow{v}_t$) as 1st Moment of Gradients
+From a statistical perspective, the velocity vector $\overrightarrow{v}_t$ in SGD with momentum acts as an un-normalized estimate of the first moment (the mean) of historical gradients $\mathbb{E}[\overrightarrow{g}_t]$. It tracks the primary directional vector of past steps.
+
+### 2.2.4 Momentum Hyperparameter ($\gamma$) and Memory Horizon Unrolling
+The momentum coefficient $\gamma$ dictates the effective memory horizon of past steps. Expanding $\overrightarrow{v}_t$ recursively reveals the exponentially decaying weights applied to past gradients:
+
+$$\overrightarrow{v}_t = \eta \sum_{k=0}^{t} \gamma^{t-k} \overrightarrow{g}_k$$
+
+The effective horizon of historical steps is approximately $\frac{1}{1 - \gamma}$ steps (e.g., for $\gamma = 0.9$, the optimizer effectively averages over the past $10$ steps).
+
+```python
+# SGD with Momentum in PyTorch
+optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
+```
+
+---
+
+## 2.3 Adaptive Learning Rate Optimizers (AdaDelta & Adam)
+
+### 2.3.1 AdaDelta: Dynamic Parameter-Specific Learning Rate Rescaling
+Rather than using a single global learning rate $\eta$ for all parameters, adaptive optimizers adjust step sizes dynamically per parameter based on historical gradient statistics:
+* **AdaDelta** (Zeiler, 2012) dynamically rescales learning rates per parameter using an exponentially decaying average of squared gradients.
+* Parameters with large historical gradients are scaled down to ensure numerical stability.
+* Parameters with small or sparse historical gradients are scaled up to maintain steady learning progress.
+
+### 2.3.2 Adam Architecture: 1st Moment ($\overrightarrow{m}_t$) and 2nd Uncentered Moment ($\overrightarrow{v}_t$)
+**Adam** (Adaptive Moment Estimation; Kingma & Ba, 2014) combines Momentum (tracking 1st moment) and RMSprop/AdaDelta (tracking 2nd uncentered moment).
+
+For a gradient vector $\overrightarrow{g}_t$, Adam computes two exponential moving averages:
+
+$$\overrightarrow{m}_t = \beta_1 \overrightarrow{m}_{t-1} + (1 - \beta_1) \overrightarrow{g}_t \quad \text{(1st Moment: Mean)}$$
+
+$$\overrightarrow{v}_t = \beta_2 \overrightarrow{v}_{t-1} + (1 - \beta_2) \overrightarrow{g}_t^2 \quad \text{(2nd Uncentered Moment: Variance)}$$
+
+where $\overrightarrow{g}_t^2$ denotes element-wise squaring.
+
+### 2.3.3 Notation Disambiguation: Physics Notation ($\,\overrightarrow{v}_t\,$ in SGD) vs. Statistical Notation ($\,\overrightarrow{v}_t\,$ in Adam)
+A common point of confusion stems from variable naming in original research papers:
+* **In SGD with Momentum (Physics Notation)**: $\overrightarrow{v}_t$ stands for **Velocity** ($\,\mathbf{v}\,$elocity), tracking the 1st moment (gradient direction).
+* **In Adam (Statistical Notation)**: $\overrightarrow{v}_t$ stands for **Variance** ($\,\mathbf{v}\,$ariance / 2nd moment $\mathbb{E}[\overrightarrow{g}_t^2]$), tracking squared gradient magnitude.
+
+### 2.3.4 Structural Equivalence: Momentum Velocity ($\,\overrightarrow{v}_t\,$) $\equiv$ Adam 1st Moment ($\,\overrightarrow{m}_t\,$)
+To align the mathematical concepts across optimizers:
+* SGD with Momentum's velocity vector $\overrightarrow{v}_t$ corresponds structurally to Adam's first moment estimate $\overrightarrow{m}_t$.
+* SGD with momentum does **not** track a 2nd moment, whereas Adam tracks both the 1st moment ($\overrightarrow{m}_t$) and 2nd moment ($\overrightarrow{v}_t$).
+
+### 2.3.5 Adam Hyperparameters: $\beta_1$, $\beta_2$, and PyTorch `betas` Tuple
+Adam introduces two exponential decay hyperparameters:
+* **$\beta_1$ (1st Moment Decay)**: Default $0.9$. Controls momentum memory horizon.
+* **$\beta_2$ (2nd Moment Decay)**: Default $0.999$ (or $0.98$/$0.99$ for Transformer models). Controls second-moment variance memory horizon.
+
+In PyTorch, these are passed via the `betas` tuple:
+
+```python
+import torch.optim as optim
+
+optimizer = optim.Adam(model.parameters(), lr=1e-3, betas=(0.9, 0.999), eps=1e-8)
+```
+
+### 2.3.6 Zero-Initialization Bias Problem ($\,\overrightarrow{m}_0 = \overrightarrow{0}, \overrightarrow{v}_0 = \overrightarrow{0}\, $)
+Because $\overrightarrow{m}_0$ and $\overrightarrow{v}_0$ are initialized to zero vectors at step $t=0$, raw moving averages $\overrightarrow{m}_t$ and $\overrightarrow{v}_t$ are heavily biased toward zero during initial training steps (e.g., at $t=1$, $\overrightarrow{m}_1 = (1 - \beta_1)\overrightarrow{g}_1 = 0.1\overrightarrow{g}_1$).
+
+### 2.3.7 Bias Correction Derivations ($\,\hat{\overrightarrow{m}}_t\,$ and $\,\hat{\overrightarrow{v}}_t\,$) and Convergence Behavior ($t \to \infty$)
+To eliminate initial zero-bias, Adam computes bias-corrected estimates by dividing by $(1 - \beta^t)$:
+
+$$\hat{\overrightarrow{m}}_t = \dfrac{\overrightarrow{m}_t}{1 - \beta_1^t}$$
+
+$$\hat{\overrightarrow{v}}_t = \dfrac{\overrightarrow{v}_t}{1 - \beta_2^t}$$
+
+* At $t = 1$: $1 - \beta_1^1 = 0.1$, so $\hat{\overrightarrow{m}}_1 = \frac{0.1\overrightarrow{g}_1}{0.1} = \overrightarrow{g}_1$, providing an unbiased estimate immediately.
+* As $t \to \infty$: $\beta_1^t \to 0$ and $\beta_2^t \to 0$, causing $1 - \beta^t \to 1$. Consequently, $\hat{\overrightarrow{m}}_t \to \overrightarrow{m}_t$ and $\hat{\overrightarrow{v}}_t \to \overrightarrow{v}_t$.
+
+The weight update rule combines both bias-corrected terms:
+
+$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \dfrac{\eta}{\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon} \odot \hat{\overrightarrow{m}}_t$$
+
+### 2.3.8 Coordinate-wise (Element-wise) Rescaling vs. Vector $L_2$ Normalization
+Adam rescales step sizes per parameter coordinate:
+* **Vector $L_2$ Normalization** ($\frac{\overrightarrow{g}}{\|\overrightarrow{g}\|_2}$): Scales the entire vector by a single scalar length, preserving directional angles.
+* **Adam Coordinate-wise Rescaling**: Divides each component by $\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon$ (its historical RMS value), adjusting step sizes per dimension independently.
+
+### 2.3.9 Mathematical Scale Invariance Property of Adam
+If the loss function or gradients are multiplied by a constant scalar multiplier $c > 0$, Adam's effective update step remains unchanged:
+
+$$\dfrac{c \cdot \hat{\overrightarrow{m}}_t}{\sqrt{c^2 \cdot \hat{\overrightarrow{v}}_t} + \epsilon} \approx \dfrac{\hat{\overrightarrow{m}}_t}{\sqrt{\hat{\overrightarrow{v}}_t}}$$
+
+The scalar $c$ cancels out, making Adam step sizes invariant to overall gradient magnitude scaling.
+
+### 2.3.10 Bounded Step Size Behavior Governed by Global Learning Rate ($\,\eta\,$)
+Because $\hat{\overrightarrow{m}}_t$ and $\sqrt{\hat{\overrightarrow{v}}_t}$ share comparable magnitude scales, the term $\frac{\hat{\overrightarrow{m}}_t}{\sqrt{\hat{\overrightarrow{v}}_t}}$ is bounded roughly in $[-1, 1]$. Thus, the maximum step size along any coordinate is bounded by the global learning rate $\eta$.
+
+### 2.3.11 Performance Limitations of Standard Adam relative to SGD with Momentum
+Despite fast initial convergence, standard Adam paired with traditional $L_2$ regularization sometimes converges to worse generalization solutions than SGD with momentum on complex vision and NLP tasks.
+
+---
+
+## 2.4 Weight Decay, $L_2$ Regularization, and AdamW
+
+### 2.4.1 Distinction and Independence of Weight Decay and $L_2$ Regularization
+While often used interchangeably, **Weight Decay** and **$L_2$ Regularization** are distinct concepts:
+* **$L_2$ Regularization**: Adds a quadratic penalty term $\frac{1}{2}\lambda \|\overrightarrow{w}\|^2$ to the loss function $\mathcal{L}(\overrightarrow{w})$, producing a modified gradient $\overrightarrow{g}_t + \lambda \overrightarrow{w}_t$.
+* **Weight Decay**: Subtracts a proportion $\eta \lambda \overrightarrow{w}_t$ directly from parameters during update: $\overrightarrow{w}_{t+1} = (1 - \eta \lambda)\overrightarrow{w}_t - \dots$
+
+### 2.4.2 Mathematical Equivalence of $L_2$ Regularization and Weight Decay in Vanilla SGD
+In vanilla SGD, the parameter update under $L_2$ regularization is:
+
+$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \eta (\overrightarrow{g}_t + \lambda \overrightarrow{w}_t) = (1 - \eta \lambda)\overrightarrow{w}_t - \eta \overrightarrow{g}_t$$
+
+Here, $L_2$ regularization is **mathematically identical** to direct weight decay.
+
+### 2.4.3 Breakdown of Equivalence in Adaptive Optimizers (Loshchilov & Hutter, 2017)
+Loshchilov & Hutter (2017) demonstrated that in adaptive algorithms like Adam, $L_2$ regularization and Weight Decay are **NOT equivalent**.
+
+When $L_2$ regularization is applied to Adam, the modified gradient $(\overrightarrow{g}_t + \lambda \overrightarrow{w}_t)$ enters both the 1st moment ($\overrightarrow{m}_t$) and 2nd moment ($\overrightarrow{v}_t$) estimates:
+
+$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \dfrac{\eta}{\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon} \odot \left( \hat{\overrightarrow{m}}_t + \lambda \overrightarrow{w}_t \right)$$
+
+### 2.4.4 Rescaling Distortion of $L_2$ Penalty by Adaptive Variance ($\,\sqrt{\hat{\overrightarrow{v}}_t}\, $) in Adam
+Because the $L_2$ penalty term $\lambda \overrightarrow{w}_t$ is divided by $\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon$:
+* Parameters with **large gradients** (large $\sqrt{\hat{\overrightarrow{v}}_t}$) have their regularization penalty **suppressed / scaled down**.
+* Parameters with **small gradients** (small $\sqrt{\hat{\overrightarrow{v}}_t}$) have their regularization penalty **amplified / scaled up**.
+
+This distorts regularization, penalizing small-gradient weights disproportionately and failing to regularize large-gradient weights.
+
+### 2.4.5 Why Adam + $L_2$ Regularization Underperforms Standard Adam
+Because of this adaptive distortion, combining standard Adam with traditional $L_2$ regularization leads to sub-optimal weight shrinkage and inferior test-set generalization compared to SGD with momentum.
+
+### 2.4.6 AdamW Architecture: Decoupling Weight Decay directly from Gradient Computation
+**AdamW** resolves this issue by **decoupling weight decay** from gradient moment estimations. Weight decay is applied directly to the parameters *after* computing the adaptive step:
+
+$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \eta \lambda \overrightarrow{w}_t - \dfrac{\eta}{\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon} \odot \hat{\overrightarrow{m}}_t$$
+
+```python
+# AdamW in PyTorch
+optimizer = optim.AdamW(model.parameters(), lr=1e-3, weight_decay=0.01)
+```
+
+### 2.4.7 Generalization Advantages of AdamW over SGD, Standard Adam, and Adam + $L_2$
+By restoring proper weight decay scaling independent of gradient magnitudes, AdamW yields significantly improved generalization performance, becoming the standard optimizer for modern Transformer models (e.g., BERT, GPT, LLaMA).
+
+---
+
+## 2.5 Practical Optimizer Selection Criteria
+
+### 2.5.1 Empirical Evaluation and Validation Set (Dev Set) Benchmarking
+Because theoretical benefits depend on model architecture and data characteristics, no single optimizer is universally optimal:
+1. **Benchmarking Strategy**: Always evaluate candidate optimizers (e.g., SGD+Momentum, Adam, AdamW) on your validation/development set.
+2. **Hyperparameter Tuning**: Tune key hyperparameters ($\,\eta\,$, $\,\lambda\,$, $\,\beta_2\,$) systematically for each optimizer rather than relying solely on default settings.
+3. **Task-Specific Trends**: AdamW is generally preferred for Transformer architectures, while SGD with Momentum often remains highly competitive for standard convolutional vision models.
+
+
+
+
+
+---
+# OLD Section 2
+---
 
 # 2. Optimization Algorithms
 
@@ -197,7 +422,7 @@ The mathematical intuition behind momentum mirrors a heavy ball rolling down a h
 * **Oscillation Suppression**: In directions where gradients frequently flip signs (e.g., across steep ravine walls), successive terms in $\overrightarrow{v}_t$ cancel each other out, dampening unwanted lateral oscillations.
 * **Accumulated Acceleration**: In directions where gradients consistently point in the same direction, historical gradients accumulate, accelerating velocity along the ravine floor toward the minimum.
 
-### 2.2.3 Momentum Hyperparameter ($\,\gamma\,$)
+### 2.2.3 Momentum Hyperparameter ($\gamma$)
 The hyperparameter $\gamma$ determines the effective memory horizon of past gradients. Expanding $\overrightarrow{v}_t$ unrolls the weighted contribution of historical steps:
 
 $$\overrightarrow{v}_t = \eta \sum\limits_{k=0}^{t} \gamma^{t-k} \overrightarrow{g}_k$$
