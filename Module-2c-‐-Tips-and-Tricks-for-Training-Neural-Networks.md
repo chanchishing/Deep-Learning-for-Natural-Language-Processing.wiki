@@ -123,10 +123,10 @@ Early stopping is an algorithmic regularization strategy that monitors model per
 
 The core mechanism relies on a hyperparameter called **patience** ($\tau$):
 1. Evaluate validation performance (e.g., validation loss or accuracy) at the end of each training epoch or checkpoint interval.
-2. Track the historical best validation performance $\mathcal{L}_{\text{best}}$ and preserve the corresponding model parameter weights $\overrightarrow{\theta}_{\text{best}}$.
+2. Track the historical best validation performance $\mathcal{L}\_{\text{best}}$ and preserve the corresponding model parameter weights $\overrightarrow{\theta}\_{\text{best}}$.
 3. Maintain a step counter $k$ tracking consecutive evaluation steps without metric improvement.
-4. If an evaluation step yields no improvement over $\mathcal{L}_{\text{best}}$, increment $k \leftarrow k + 1$. If performance improves, reset $k \leftarrow 0$ and update $\overrightarrow{\theta}_{\text{best}}$.
-5. Terminate training when $k = \tau$ (patience limit reached), and restore parameter weights $\overrightarrow{\theta}_{\text{best}}$ as the final model.
+4. If an evaluation step yields no improvement over $\mathcal{L}\_{\text{best}}$, increment $k \leftarrow k + 1$. If performance improves, reset $k \leftarrow 0$ and update $\overrightarrow{\theta}\_{\text{best}}$.
+5. Terminate training when $k = \tau$ (patience limit reached), and restore parameter weights $\overrightarrow{\theta}\_{\text{best}}$ as the final model.
 
 ### 1.4.2 Dual Benefits: Preventing Overfitting and Saving Compute Time
 Early stopping provides two distinct operational advantages:
