@@ -138,3 +138,168 @@ An alternative paradigm is training for a fixed total duration (e.g., maximum li
 
 * **Patience-Based Early Stopping**: Dynamically terminates execution as soon as degradation is sustained for $\tau$ steps. Achieves regularization and saves computational runtime.
 * **Fixed Max-Epoch Checkpointing**: Executes all $M$ epochs regardless of validation loss behavior, selecting $\overrightarrow{\theta}_{\text{best}}$ post-hoc. While it achieves equivalent model regularization, it forfeits computational efficiency by running unneeded epochs past convergence.
+
+
+# 2. Optimization Algorithms
+
+## 2.1 Limitations of Vanilla Stochastic Gradient Descent (SGD)
+
+### 2.1.1 Standard SGD Update Mechanics
+In standard training of neural networks, parameters are updated iteratively using Stochastic Gradient Descent (SGD). Given a vector of trainable weights $\overrightarrow{w} \in \mathbb{R}^d$ and an objective loss function $L(\overrightarrow{w})$, the gradient vector at step $t$ is computed as:
+
+$$\overrightarrow{g}_t = \nabla_{\overrightarrow{w}} L(\overrightarrow{w}_t)$$
+
+The vanilla SGD update rule modifies model parameters by taking a step in the direction opposite to the gradient vector:
+
+$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \eta \overrightarrow{g}_t$$
+
+where $\eta > 0$ denotes the global scalar learning rate.
+
+### 2.1.2 Challenges: Fixed Learning Rate, Slow Convergence, and Oscillations
+While straightforward to implement, vanilla SGD exhibits significant drawbacks during neural network optimization:
+
+1. **Hyperparameter Sensitivity of Learning Rate ($\,\eta\,$)**: Setting $\eta$ too small leads to extremely slow convergence, making training computationally prohibitive. Conversely, setting $\eta$ too large causes the update steps to overshoot local minima, inducing training instability or divergence.
+2. **Uniform Scaling Across Dimensions**: Vanilla SGD applies identical learning rate scaling $\eta$ to all parameter dimensions regardless of gradient magnitudes along individual coordinate axes.
+3. **Pathology of Oscillations in Ravines**: In ill-conditioned loss landscapes (such as steep ravines where surface curvature is far steeper in one dimension than another), SGD tends to oscillate back and forth across steep walls while making negligible progress along the gentle slope toward the minimum.
+
+```python
+import torch
+import torch.nn as nn
+import torch.optim as optim
+
+# Vanilla SGD in PyTorch
+model = nn.Linear(10, 2)
+optimizer = optim.SGD(model.parameters(), lr=0.01)
+
+# Training loop step
+optimizer.zero_grad()
+outputs = model(torch.randn(5, 10))
+loss = outputs.sum()
+loss.backward()
+optimizer.step()
+```
+
+## 2.2 SGD with Momentum
+
+### 2.2.1 Exponentially Weighted Averages of Gradients
+To mitigate oscillations and accelerate convergence along persistent directions, SGD with momentum incorporates historical gradient trajectory into current parameter updates. The algorithm maintains an exponentially weighted moving average of past gradient vectors, termed the velocity vector $\overrightarrow{v}_t$.
+
+The update equations at iteration step $t$ are defined as:
+
+$$\overrightarrow{v}_t = \gamma \overrightarrow{v}_{t-1} + \eta \overrightarrow{g}_t$$
+
+$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \overrightarrow{v}_t$$
+
+where $\gamma \in [0, 1)$ represents the momentum decay factor (typically set to $0.9$).
+
+### 2.2.2 Mathematical Intuition and Smoothing Gradient Trajectories
+The mathematical intuition behind momentum mirrors a heavy ball rolling down a hilly loss surface:
+* **Oscillation Suppression**: In directions where gradients frequently flip signs (e.g., across steep ravine walls), successive terms in $\overrightarrow{v}_t$ cancel each other out, dampening unwanted lateral oscillations.
+* **Accumulated Acceleration**: In directions where gradients consistently point in the same direction, historical gradients accumulate, accelerating velocity along the ravine floor toward the minimum.
+
+### 2.2.3 Momentum Hyperparameter ($\,\gamma\,$)
+The hyperparameter $\gamma$ determines the effective memory horizon of past gradients. Expanding $\overrightarrow{v}_t$ unrolls the weighted contribution of historical steps:
+
+$$\overrightarrow{v}_t = \eta \sum\limits_{k=0}^{t} \gamma^{t-k} \overrightarrow{g}_k$$
+
+A larger $\gamma$ retains longer gradient history, providing smoother update paths in noisy stochastic settings. In PyTorch, momentum is integrated directly into `torch.optim.SGD`.
+
+```python
+# SGD with Momentum in PyTorch
+optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
+```
+
+## 2.3 Adaptive Learning Rate Optimizers
+
+### 2.3.1 AdaDelta: Dynamic Parameter-Specific Learning Rates
+Rather than relying on a single global learning rate for all parameters throughout training, adaptive optimizers adjust step sizes independently per parameter based on historical update magnitudes.
+
+**AdaDelta** (Zeiler, 2012) dynamically adapts learning rates using parameter-specific gradient statistics:
+* Learning rate scale decreases for parameters receiving large historical gradients to prevent instability.
+* Learning rate scale increases for parameters receiving sparse or small historical gradients to sustain progress.
+* AdaDelta eliminates the need to manually tune a global baseline learning rate, reducing sensitivity to initial hyperparameter settings.
+
+### 2.3.2 Adam (Adaptive Moment Estimation): Strengths and Memory Efficiency
+**Adam** (Kingma & Ba, 2014) combines the principles of Momentum (tracking 1st moment of gradients) and RMSprop/AdaDelta (tracking 2nd uncentered moment of gradients).
+
+For gradient vector $\overrightarrow{g}_t$, Adam computes biased estimates of the first moment $\overrightarrow{m}_t$ and second moment $\overrightarrow{v}_t$:
+
+$$\overrightarrow{m}_t = \beta_1 \overrightarrow{m}_{t-1} + (1 - \beta_1) \overrightarrow{g}_t$$
+
+$$\overrightarrow{v}_t = \beta_2 \overrightarrow{v}_{t-1} + (1 - \beta_2) \overrightarrow{g}_t^2$$
+
+To correct initial bias toward zero (since $\overrightarrow{m}_0 = \overrightarrow{0}$ and $\overrightarrow{v}_0 = \overrightarrow{0}$), bias-corrected estimates are computed:
+
+$$\hat{\overrightarrow{m}}_t = \dfrac{\overrightarrow{m}_t}{1 - \beta_1^t}$$
+
+$$\hat{\overrightarrow{v}}_t = \dfrac{\overrightarrow{v}_t}{1 - \beta_2^t}$$
+
+The weight update rule is given by:
+
+$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \dfrac{\eta}{\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon} \odot \hat{\overrightarrow{m}}_t$$
+
+where $\epsilon > 0$ (typically $10^{-8}$) prevents division by zero, and $\odot$ represents element-wise multiplication.
+
+**Key Advantages of Adam**:
+* **Computational & Memory Efficiency**: Requires only first-order gradients and minimal memory footprint ($\mathcal{O}(d)$ auxiliary storage for $\overrightarrow{m}_t$ and $\overrightarrow{v}_t$).
+* **Suitability for Large-Scale NLP**: Highly efficient for high-dimensional parameter spaces and large dataset sizes.
+
+### 2.3.3 Performance Limitations of Adam relative to SGD with Momentum
+Despite its popularity, standard Adam exhibits notable limitations:
+* On certain datasets and tasks (such as computer vision benchmarks or specific sequence modeling tasks), standard Adam may converge faster initially but yield worse final generalization error compared to SGD with Momentum.
+* One key root cause identified in optimization research lies in the interaction between adaptive learning rate mechanisms and traditional weight decay ($L_2$ regularization).
+
+```python
+# Standard Adam in PyTorch
+optimizer = optim.Adam(model.parameters(), lr=0.001, betas=(0.9, 0.999), eps=1e-8)
+```
+
+## 2.4 AdamW Optimizer
+
+### 2.4.1 The Non-Equivalence of L2 Regularization and Weight Decay in Adaptive Methods
+In standard SGD, adding an $L_2$ regularization penalty $\dfrac{\lambda}{2} \|\overrightarrow{w}\|^2$ to the loss function $L(\overrightarrow{w})$ is mathematically identical to applying explicit weight decay:
+
+$$\begin{alignat*}{4}
+&& \nabla_{\overrightarrow{w}} \left( L(\overrightarrow{w}) + \dfrac{\lambda}{2} \|\overrightarrow{w}\|^2 \right) &= \nabla_{\overrightarrow{w}} L(\overrightarrow{w}) + \lambda \overrightarrow{w} && \text{Compute gradient of regularized loss} \\
+&& \overrightarrow{w}_{t+1} &= \overrightarrow{w}_t - \eta \left( \overrightarrow{g}_t + \lambda \overrightarrow{w}_t \right) && \text{Substitute into SGD update step} \\
+&& &= (1 - \eta \lambda) \overrightarrow{w}_t - \eta \overrightarrow{g}_t && \text{Rearrange terms to isolate weight decay}
+\end{alignat*}$$
+
+However, **Loshchilov & Hutter (2017)** demonstrated that $L_2$ regularization and weight decay are **not equivalent** when applied to adaptive gradient algorithms like Adam!
+
+When $L_2$ regularization is added to loss in standard Adam, the decay term $\lambda \overrightarrow{w}_t$ gets incorporated directly into the gradient $\overrightarrow{g}_t$, and subsequently into the moment estimates $\overrightarrow{m}_t$ and $\overrightarrow{v}_t$. Consequently, the effective weight decay rate gets divided by $\sqrt{\hat{\overrightarrow{v}}_t}$:
+* Weights with large historical gradients experience **suppressed / weakened weight decay**.
+* Weights with small historical gradients experience **excessive weight decay**.
+
+### 2.4.2 Decoupled Weight Decay Implementation
+To fix this flaw, **AdamW** decouples weight decay from the gradient update calculations. In AdamW, weight decay is applied directly to the parameters outside of the moment accumulation steps:
+
+$$\overrightarrow{w}_{t+1} = (1 - \eta \lambda) \overrightarrow{w}_t - \dfrac{\eta}{\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon} \odot \hat{\overrightarrow{m}}_t$$
+
+### 2.4.3 Generalization Advantages over Standard Adam
+By restoring uniform weight decay across all parameters regardless of gradient scale, AdamW significantly improves model generalization and training stability. As a result, AdamW has become the default optimizer for modern transformer-based NLP architectures (e.g., BERT, GPT series).
+
+```python
+# AdamW in PyTorch (Recommended for Transformers & Deep NLP Models)
+optimizer = optim.AdamW(model.parameters(), lr=0.001, weight_decay=0.01)
+```
+
+## 2.5 Practical Optimizer Selection Criteria
+
+Selecting the optimal optimization algorithm requires empirical evaluation on the validation dataset:
+
+1. **No Single Universal Winner**: No single optimization algorithm guarantees superior performance across all neural network architectures and datasets.
+2. **Empirical Benchmarking Protocol**:
+   * Begin with **AdamW** as a robust default for Transformer models and deep NLP architectures due to fast convergence and proper weight decay behavior.
+   * Evaluate **SGD with Momentum** with careful learning rate scheduling when seeking peak generalization performance on computer vision or standard feedforward/recurrent tasks.
+   * Compare multiple optimizers on the development set (`val_loss` / validation metrics) to select the final training configuration.
+
+PyTorch provides ready-to-use implementations of these algorithms in `torch.optim`:
+
+```python
+# Standard Optimizer Choices in PyTorch
+sgd_optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
+adadelta_optimizer = optim.Adadelta(model.parameters(), lr=1.0)
+adam_optimizer = optim.Adam(model.parameters(), lr=0.001)
+adamw_optimizer = optim.AdamW(model.parameters(), lr=0.001, weight_decay=0.01)
+```
