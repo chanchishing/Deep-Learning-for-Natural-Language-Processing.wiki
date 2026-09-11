@@ -343,7 +343,7 @@ Because of this adaptive distortion, combining standard Adam with traditional $L
 ### 2.4.6 AdamW Architecture: Decoupling Weight Decay directly from Gradient Computation
 **AdamW** resolves this issue by **decoupling weight decay** from gradient moment estimations. Weight decay is applied directly to the parameters *after* computing the adaptive step:
 
-$$\overrightarrow{w}_{t+1} = \overrightarrow{w}_t - \eta \lambda \overrightarrow{w}_t - \dfrac{\eta}{\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon} \odot \hat{\overrightarrow{m}}_t$$
+$$\overrightarrow{w}_{t+1} = (1 - \eta \lambda) \overrightarrow{w}_t - \dfrac{\eta}{\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon} \odot \hat{\overrightarrow{m}}_t$$
 
 ```python
 # AdamW in PyTorch
@@ -361,7 +361,7 @@ Selecting the optimal optimization algorithm requires empirical evaluation on th
 2. **Empirical Benchmarking Protocol**:
    * Begin with **AdamW** as a robust default for Transformer models and deep NLP architectures due to fast convergence and proper weight decay behavior.
    * Evaluate **SGD with Momentum** with careful learning rate scheduling when seeking peak generalization performance on computer vision or standard feedforward/recurrent tasks.
-   * **Hyperparameter Tuning**: Tune key hyperparameters ($\eta$, $\lambda$, $\beta_1 \text{and} beta_2$) systematically for each optimizer rather than relying solely on default settings.
+   * **Hyperparameter Tuning**: Tune key hyperparameters ($\eta$, $\lambda$, $\beta_1$, $\beta_2$) systematically for each optimizer rather than relying solely on default settings.
    * Compare multiple optimizers on the development set (`val_loss` / validation metrics) to select the final training configuration.
 
 PyTorch provides ready-to-use implementations of these algorithms in `torch.optim`:
@@ -377,17 +377,4 @@ adamw_optimizer = optim.AdamW(model.parameters(), lr=0.001, weight_decay=0.01)
 
 
 
-
-### 2.4.2 Decoupled Weight Decay Implementation
-To fix this flaw, **AdamW** decouples weight decay from the gradient update calculations. In AdamW, weight decay is applied directly to the parameters outside of the moment accumulation steps:
-
-$$\overrightarrow{w}_{t+1} = (1 - \eta \lambda) \overrightarrow{w}_t - \dfrac{\eta}{\sqrt{\hat{\overrightarrow{v}}_t} + \epsilon} \odot \hat{\overrightarrow{m}}_t$$
-
-### 2.4.3 Generalization Advantages over Standard Adam
-By restoring uniform weight decay across all parameters regardless of gradient scale, AdamW significantly improves model generalization and training stability. As a result, AdamW has become the default optimizer for modern transformer-based NLP architectures (e.g., BERT, GPT series).
-
-```python
-# AdamW in PyTorch (Recommended for Transformers & Deep NLP Models)
-optimizer = optim.AdamW(model.parameters(), lr=0.001, weight_decay=0.01)
-```
 
