@@ -655,6 +655,7 @@ Introduced by Devlin et al. (2018), **BERT (Bidirectional Encoder Representation
 
 BERT overcomes both limitations by leveraging the **Transformer Encoder** architecture. By omitting the causal attention mask, BERT computes deep **bidirectional contextual representations** across all layers simultaneously: every token $x_i$ attends to every other token $x_j$ (both left and right context) at every self-attention layer.
 
+
 ```mermaid
 flowchart TD
     subgraph Architectures ["Pretrained Language Model Architectural Comparison"]
@@ -766,26 +767,25 @@ BERT natively handles 4 primary downstream task paradigms:
 
 ```mermaid
 flowchart TD
-    subgraph FineTuningParadigms ["BERT Fine-Tuning Task Frameworks"]
-        subgraph SentencePair ["1. Sentence Pair Classification (e.g., MNLI, QQP, RTS)"]
-            SP_In["[CLS] Sentence A [SEP] Sentence B [SEP]"] --> SP_Enc["BERT Backbone"] --> SP_Head["Linear Head on h_L^[CLS]"]
-        end
-
-        subgraph SingleSentence ["2. Single Sentence Classification (e.g., SST-2, CoLA)"]
-            SS_In["[CLS] Sentence [SEP]"] --> SS_Enc["BERT Backbone"] --> SS_Head["Linear Head on h_L^[CLS]"]
-        end
-
-        subgraph QuestionAnswering ["3. Extractive Question Answering (e.g., SQuAD v1.1)"]
-            QA_In["[CLS] Question [SEP] Paragraph [SEP]"] --> QA_Enc["BERT Backbone"] --> QA_Head["Start / End Vectors (s, e) on Paragraph Tokens"]
-        end
-
-        subgraph SingleToken ["4. Single Sentence Tagging / Token Classification (e.g., NER, POS)"]
-            ST_In["[CLS] Sentence Tokens [SEP]"] --> ST_Enc["BERT Backbone"] --> ST_Head["Linear Head per Token Hidden Vector h_L^(i)"]
-        end
+    subgraph SentencePair ["1. Sentence Pair Classification (e.g., MNLI, QQP, RTS)"]
+        SP_In["[CLS] Sentence A [SEP] Sentence B [SEP]"] --> SP_Enc["BERT Backbone"] --> SP_Head["Linear Head on h_L^[CLS]"]
     end
 
+    subgraph SingleSentence ["2. Single Sentence Classification (e.g., SST-2, CoLA)"]
+        SS_In["[CLS] Sentence [SEP]"] --> SS_Enc["BERT Backbone"] --> SS_Head["Linear Head on h_L^[CLS]"]
+    end
+
+    subgraph QuestionAnswering ["3. Extractive Question Answering (e.g., SQuAD v1.1)"]
+        QA_In["[CLS] Question [SEP] Paragraph [SEP]"] --> QA_Enc["BERT Backbone"] --> QA_Head["Start / End Vectors (s, e) on Paragraph Tokens"]
+    end
+
+    subgraph SingleToken ["4. Single Sentence Tagging / Token Classification (e.g., NER, POS)"]
+        ST_In["[CLS] Sentence Tokens [SEP]"] --> ST_Enc["BERT Backbone"] --> ST_Head["Linear Head per Token Hidden Vector h_L^(i)"]
+    end
+
+    %% Enforce Vertical Stacking Sequence
     SentencePair ~~~ SingleSentence ~~~ QuestionAnswering ~~~ SingleToken
-```
+````
 
 #### 1. Sentence Pair Classification
 * **Input Structure**: `[CLS] Sentence A [SEP] Sentence B [SEP]`
