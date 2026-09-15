@@ -934,3 +934,192 @@ Pre-training BERT directly on monolingual corpora produces superior representati
 | **BioBERT** | Continued pre-training on PubMed & PMC corpora | $110\text{M}$ params | Biomedical NER, relation extraction, clinical QA |
 | **CuBERT** | Pre-trained on GitHub open-source codebases | $110\text{M}$ params | Source code classification & software bug detection |
 | **BERTje / AlBERTo** | Monolingual pre-training (Dutch / Italian) | $110\text{M}$ params | High-precision regional NLP & social media analysis |
+
+# 5. Domain Adaptation
+
+## 5.1 Motivation and Domain Shift Dynamics
+
+### 5.1.1 General-Domain Pretraining vs. Target-Domain Mismatch
+Large-scale pretrained language models (such as GPT or BERT) are predominantly trained on general-domain web text corpora (e.g., Wikipedia, BookCorpus, WebText). While these massive datasets endow the model with broad syntactic comprehension and world knowledge, a fundamental discrepancy arises when deploying these models to specialized target domains—such as clinical medicine, legal contracts, or educational classroom transcripts.
+
+In standard supervised fine-tuning, the parameter vector $\overrightarrow{\theta}$ initialized from general pretraining $\overrightarrow{\theta}\_{\text{source}}^*$ is directly optimized on target task data $\mathcal{D}\_{\text{target}}$. When $\mathcal{D}\_{\text{target}}$ originates from a highly specialized distribution $P\_{\text{target}}(x, y)$ that differs significantly from the source pretraining distribution $P\_{\text{source}}(x)$, the model encounters a severe **domain shift**:
+
+$$\begin{alignat*}{4}
+&& D_{\text{KL}}(P_{\text{target}}(x) \parallel P_{\text{source}}(x)) &> 0 && \text{Kullback-Leibler Divergence between Target and Source Domains} \\
+&& \mathcal{R}_{\text{target}}(\overrightarrow{\theta}) &= \mathbb{E}_{(x, y) \sim P_{\text{target}}} [\ell(f(x; \overrightarrow{\theta}), y)] && \text{True Risk on Target Domain Distribution}
+\end{alignat*}$$
+
+> **Remark: Kullback-Leibler Divergence Intuition**
+>
+> * **Intuitive Meaning**: Kullback-Leibler (KL) Divergence measures the "information loss" (or unexpected surprise) incurred when approximating the true target domain distribution $P_{\text{target}}(x)$ (e.g., specialized medical text) using the pre-trained source distribution $P_{\text{source}}(x)$ (e.g., general Wikipedia text). A value $D_{\text{KL}} > 0$ quantifies the severity of **domain shift**.
+> * **Reading the Notation $D_{\text{KL}}(P_{\text{target}}(x) \parallel P_{\text{source}}(x))$**:
+>   * **The Parallel Line Separator (`\parallel`)**: Serves as a directional separator meaning *"relative to"* or *"from"*. Because KL-divergence is asymmetric ($D\_{\text{KL}}(P \parallel Q) \neq D_{\text{KL}}(Q \parallel P)$), the notation places the true reference distribution ($P\_{\text{target}}$) on the left of `\parallel` and the approximating distribution ($P\_{\text{source}}$) on the right.
+
+When the domain divergence $D\_{\text{KL}}$ is large, initializing directly at $\overrightarrow{\theta}\_{\text{source}}^*$ causes suboptimal convergence or severe overfitting if the target labeled dataset size $N_t$ is small. **Domain Adaptation** is the process of adjusting the model's representations to the target domain distribution $P\_{\text{target}}(x)$ prior to or during fine-tuning, typically leveraging abundant unlabeled target-domain text $\mathcal{D}\_{\text{target}}^{\text{unlabeled}}$.
+
+| Dimension | General Pretraining Domain ($P_{\text{source}}$) | Target Application Domain ($P_{\text{target}}$) |
+| :--- | :--- | :--- |
+| **Typical Data Sources** | Wikipedia, News, BookCorpus, Web Crawls | Electronic Health Records (EHR), Legal Contracts, Financial Reports |
+| **Vocabulary Distribution** | General English subwords, common parlance | Specialized terminology, chemical compounds, legal jargon |
+| **Data Availability** | Billions of tokens ($N_s \sim 10^9 - 10^{11}$) | Unlabeled text available ($10^6 - 10^8$), Labeled text scarce ($10^2 - 10^4$) |
+| **Primary Failure Mode** | High general capacity | Out-of-Vocabulary (OOV) fragmentation, Semantic Shift |
+
+### 5.1.2 Linguistic Challenges: Vocabulary Shift and Semantic Drift
+Domain shift manifests primarily through two distinct linguistic challenges:
+
+1. **Vocabulary Shift (Out-of-Vocabulary and Subword Fragmentation)**:
+   Pretrained tokenizers (such as BPE or WordPiece) construct their vocabulary $\mathcal{V}_{\text{pretrained}}$ based on word frequencies in general text. Specialized domain terms (e.g., medical terms like *"electroencephalogram"* or legal Latin phrases like *"habeas corpus"*) rarely appear in general corpora. Consequently, subword tokenizers excessively fragment these terms into tiny, meaningless subword units:
+
+   $$\text{"electroencephalogram"} \longrightarrow \text{["electro", "##en", "##ce", "##pha", "##lo", "##gram"]}$$
+
+   This over-fragmentation expands sequence lengths, dilutes contextual embeddings, and reduces model efficiency.
+
+2. **Semantic Drift (Domain-Specific Word Usage)**:
+   Polysemous words undergo semantic shifts across domains. For instance, the token *"discharge"* in general text typically implies firing a weapon or releasing an obligation, whereas in the medical domain, it specifically refers to releasing a patient from a hospital. Pretrained embeddings initialized from general corpora assign initial representations biased toward general usage, requiring adaptation to align with domain-specific semantics.
+
+```mermaid
+flowchart TD
+    subgraph DomainShiftDiagram ["Domain Shift and Adaptation Pipeline"]
+        direction TB
+        GenCorpus["General Pretraining Corpus (Wikipedia / Web)"] --> GenLM["Pretrained Language Model (\vec{\theta}_source*)"]
+        
+        subgraph MismatchPipeline ["Target Domain Discrepancy"]
+            GenLM --> OOV_Issue["Vocabulary Shift: OOV Subword Over-Fragmentation"]
+            GenLM --> Sem_Issue["Semantic Drift: Shifted Word Meanings"]
+        end
+        
+        MismatchPipeline --> DomAdapt["Domain Adaptation via Raw Target Text"]
+        DomAdapt --> AdaptedLM["Domain-Adapted Model (\vec{\theta}_adapted*)"]
+        AdaptedLM --> DownstreamFT["Task Fine-Tuning on Labeled Target Data"]
+    end
+```
+
+## 5.2 Core Domain Adaptation Techniques
+
+### 5.2.1 Continued Pre-Training (Domain-Adaptive Pre-Training - DAPT)
+The simplest and most widely used domain adaptation strategy is **Continued Pre-Training** (also referred to as Domain-Adaptive Pre-Training or DAPT). In this approach, an additional self-supervised training phase is inserted between initial general pretraining and target task fine-tuning.
+
+```mermaid
+flowchart LR
+    subgraph DAPT_Pipeline ["Continued Pre-Training (DAPT) Workflow"]
+        Phase1["Phase 1: General Pre-Training (Source Data)"] --> Phase2["Phase 2: Continued Pre-Training (Target Domain Raw Text)"] --> Phase3["Phase 3: Task Fine-Tuning (Target Labeled Data)"]
+    end
+```
+
+#### Optimization Mechanism
+During Phase 2, the pretrained parameter vector $\overrightarrow{\theta}_{\text{source}}^*$ is updated on an unlabeled corpus of target-domain text $\mathcal{D}_{\text{target}}^{\text{unlabeled}}$ using the original pretraining loss function (e.g., Autoregressive LM or Masked LM):
+
+$$\min\limits_{\overrightarrow{\theta}} \mathcal{L}_{\text{DAPT}}(\overrightarrow{\theta}) = \min\limits_{\overrightarrow{\theta}} \dfrac{1}{|\mathcal{D}_{\text{target}}^{\text{unlabeled}}|} \sum\limits_{x \in \mathcal{D}_{\text{target}}^{\text{unlabeled}}} \ell_{\text{pretrain}}(x; \overrightarrow{\theta}) \quad \text{initialized at } \overrightarrow{\theta}^{(0)} = \overrightarrow{\theta}_{\text{source}}^*$$
+
+#### Practical Considerations
+* **Accessibility**: Continued pretraining does not require access to the original general pretraining corpus or initial pretraining compute infrastructure. Practitioners can download public model checkpoints (e.g., BERT, GPT-2) and execute DAPT directly on local domain corpora.
+* **Overfitting Warning**: If the target-domain raw text corpus $\mathcal{D}_{\text{target}}^{\text{unlabeled}}$ is excessively small, continued pretraining risks overfitting to the small text sample, degrading parameter quality before task fine-tuning.
+
+### 5.2.2 Parameter-Efficient Adapters
+While continued pretraining updates all model parameters $\overrightarrow{\theta}$, fine-tuning and storing full model copies for every distinct domain becomes computationally prohibitive. **Adapters** offer a lightweight, parameter-efficient alternative.
+
+#### Architectural Design
+Adapters freeze the entire pretrained base model parameter vector $\overrightarrow{\theta}_{\text{base}}$ and insert small, trainable bottleneck feed-forward layers inside each Transformer layer:
+
+$$\begin{alignat*}{4}
+&& \overrightarrow{h}_{\text{mid}} &= \text{ReLU}(\overrightarrow{h} \mathbf{W}_{\text{down}} + \overrightarrow{b}_{\text{down}}) && \text{Down-Projection to Bottleneck Dimension } d_{\text{mid}} \ll d_{\text{model}} \\
+&& \overrightarrow{h}_{\text{adapter}} &= \overrightarrow{h}_{\text{mid}} \mathbf{W}_{\text{up}} + \overrightarrow{b}_{\text{up}} + \overrightarrow{h} && \text{Up-Projection with Residual Connection}
+\end{alignat*}$$
+
+where $\mathbf{W}_{\text{down}} \in \mathbb{R}^{d_{\text{model}} \times d_{\text{mid}}}$ and $\mathbf{W}_{\text{up}} \in \mathbb{R}^{d_{\text{mid}} \times d_{\text{model}}}$.
+
+```mermaid
+flowchart TD
+    subgraph AdapterBlock ["Transformer Layer with Domain Adapter"]
+        direction TB
+        In_H["Input Hidden State \vec{h}"] --> MHA["Multi-Head Self-Attention (Frozen)"]
+        MHA --> AddNorm1["Add & LayerNorm"]
+        AddNorm1 --> Adapter1["Domain Adapter Layer (Trainable \mathbf{W}_down, \mathbf{W}_up)"]
+        Adapter1 --> FFN["Feed-Forward Network (Frozen)"]
+        FFN --> AddNorm2["Add & LayerNorm"]
+        AddNorm2 --> Adapter2["Domain Adapter Layer (Trainable \mathbf{W}_down, \mathbf{W}_up)"]
+        Adapter2 --> Out_H["Output Representation"]
+    end
+```
+
+#### Advantages of Adapters
+1. **Parameter Efficiency**: Trainable adapter parameters typically constitute $< 1\%$ of the total model parameters, vastly reducing GPU memory overhead during domain training.
+2. **Modular Storage and Sharing**: Because the base model $\overrightarrow{\theta}_{\text{base}}$ remains fixed, practitioners only need to store and distribute small adapter weights ($\sim \text{few megabytes}$) per target domain.
+3. **Catastrophic Forgetting Mitigation**: Freezing $\overrightarrow{\theta}_{\text{base}}$ ensures that the core linguistic capabilities acquired during general pretraining remain completely preserved.
+
+### 5.2.3 Vocabulary Adaptation and Tokenizer Adjustment
+To resolve subword over-fragmentation caused by vocabulary shift, **Vocabulary Adaptation** updates the model's tokenizer and token embedding matrix before domain adaptation.
+
+#### Workflow for Tokenizer Adaptation
+1. **Domain Tokenizer Training**: Train a new subword tokenizer (e.g., Byte-Pair Encoding or WordPiece) directly on the target-domain raw text corpus $\mathcal{D}_{\text{target}}^{\text{unlabeled}}$ to extract top $K_{\text{new}}$ domain-specific tokens.
+2. **Vocabulary Extension**: Identify domain tokens in $K_{\text{new}}$ that do not exist in the pretrained vocabulary $\mathcal{V}_{\text{pretrained}}$ and append them to construct an expanded vocabulary $\mathcal{V}_{\text{adapted}} = \mathcal{V}_{\text{pretrained}} \cup \mathcal{V}_{\text{domain}}$.
+3. **Embedding Matrix Resizing**: Resize the initial token embedding matrix $\mathbf{W}_e \in \mathbb{R}^{|\mathcal{V}_{\text{pretrained}}| \times d_{\text{model}}}$ to $\mathbf{W}_e' \in \mathbb{R}^{|\mathcal{V}_{\text{adapted}}| \times d_{\text{model}}}$.
+   * Pretrained token embeddings for $\mathcal{V}_{\text{pretrained}}$ are preserved.
+   * Newly added domain token embeddings are initialized using the average of their component subword embeddings or sampled from $\mathcal{N}(0, \sigma^2 \mathbf{I})$.
+
+## 5.3 Advanced and Semi-Supervised Domain Adaptation Strategies
+
+### 5.3.1 Multitask Fine-Tuning for In-Domain Generalization
+Instead of executing domain adaptation and task fine-tuning sequentially, **Multitask Fine-Tuning** optimizes both objectives simultaneously during target training.
+
+#### Objective Function Formulation
+The model minimizes a joint objective combining the supervised target task loss $\mathcal{L}_{\text{task}}$ and the self-supervised domain language modeling loss $\mathcal{L}_{\text{domain\_LM}}$ computed over raw target-domain text:
+
+$$\mathcal{L}_{\text{multitask}}(\overrightarrow{\theta}) = \mathcal{L}_{\text{task}}(\mathcal{D}_{\text{target}}^{\text{labeled}}; \overrightarrow{\theta}) + \alpha \mathcal{L}_{\text{domain\_LM}}(\mathcal{D}_{\text{target}}^{\text{unlabeled}}; \overrightarrow{\theta})$$
+
+where $\alpha > 0$ is a scalar hyperparameter balancing task specialization against domain representation learning. By constantly reinforcing in-domain language modeling, multitask fine-tuning prevents the parameter vector $\overrightarrow{\theta}$ from over-adapting to small labeled target samples.
+
+### 5.3.2 Self-Training via Pseudo-Labeling
+When unlabeled text in the target domain $\mathcal{D}_{\text{target}}^{\text{unlabeled}}$ is abundant but labeled samples $\mathcal{D}_{\text{target}}^{\text{labeled}}$ are extremely scarce, **Self-Training** leverages model predictions to expand the training set.
+
+```mermaid
+flowchart TD
+    subgraph SelfTrainingPipeline ["Self-Training (Pseudo-Labeling) Cycle"]
+        direction TB
+        Step1["1. Train Initial Model f(\cdot; \vec{\theta}) on Labeled Target Data D_labeled"] --> Step2["2. Predict Class Probabilities on Unlabeled Target Samples x \in D_unlabeled"]
+        Step2 --> Step3{"3. Filter High-Confidence Pseudo-Labels: max p(y|x) > \tau"}
+        Step3 -- "Confidence > \tau" --> Step4["4. Append Pseudo-Labeled Pair (x, \hat{y}) to Training Set D_labeled"]
+        Step3 -- "Low Confidence" --> Discard["Discard Sample"]
+        Step4 --> Step5["5. Retrain Model f(\cdot; \vec{\theta}) on Augmented Dataset"]
+        Step5 --> Step1
+    end
+```
+
+#### Algorithmic Steps
+1. **Initial Model Training**: Train an initial classifier $f(x; \overrightarrow{\theta}^{(0)})$ on the small labeled dataset $\mathcal{D}_{\text{target}}^{\text{labeled}}$.
+2. **Pseudo-Label Generation**: Evaluate $f(x; \overrightarrow{\theta}^{(0)})$ on unlabeled target samples $x_i \in \mathcal{D}_{\text{target}}^{\text{unlabeled}}$ to obtain predicted probability distributions $p(y \mid x_i)$.
+3. **High-Confidence Filtering**: Select instances where the maximum class probability exceeds a confidence threshold $\tau$ (e.g., $\tau = 0.90$):
+
+   $$\mathcal{D}_{\text{pseudo}} = \left\{ (x_i, \hat{y}_i) \;\middle|\; \hat{y}_i = \arg\max\limits_y p(y \mid x_i), \; \max\limits_y p(y \mid x_i) \ge \tau \right\}$$
+
+4. **Iterative Retraining**: Augment the labeled training dataset $\mathcal{D}_{\text{target}}^{\text{labeled}} \leftarrow \mathcal{D}_{\text{target}}^{\text{labeled}} \cup \mathcal{D}_{\text{pseudo}}$ and retrain the model.
+
+*Caveat*: Self-training relies on model calibration. If high-confidence predictions contain systematic errors, pseudo-labeling reinforces model biases and causes error accumulation.
+
+### 5.3.3 Active Learning with Human-in-the-Loop Annotation
+When expert human annotation is available but expensive (e.g., requiring certified medical doctors or legal scholars), **Active Learning** maximizes sample efficiency by selectively requesting labels for the most informative target-domain samples.
+
+```mermaid
+flowchart LR
+    subgraph ActiveLearningLoop ["Active Learning (Human-in-the-Loop) Cycle"]
+        UnlabeledPool["Unlabeled Target Pool D_unlabeled"] --> Acquisition["Acquisition Function (Uncertainty / Entropy Sampling)"]
+        Acquisition --> InformativeSamples["Top-K Informative Samples"]
+        InformativeSamples --> HumanExpert["Human Expert Annotation"]
+        HumanExpert --> LabeledPool["Labeled Target Dataset D_labeled"]
+        LabeledPool --> RetrainModel["Retrain Model \vec{\theta}"]
+        RetrainModel --> UnlabeledPool
+    end
+```
+
+#### Uncertainty Acquisition Strategies
+Instead of selecting unlabeled samples randomly, an acquisition function $a(x)$ ranks unlabeled target instances based on model uncertainty:
+
+1. **Entropy Sampling**: Selects samples with highest prediction entropy across target classes $K$:
+
+   $$a_{\text{entropy}}(x) = -\sum\limits_{k=1}^K p(y=k \mid x) \log p(y=k \mid x)$$
+
+2. **Margin Sampling**: Selects samples with the smallest difference between top two class probabilities:
+
+   $$a_{\text{margin}}(x) = -\left( p(y=\hat{y}_1 \mid x) - p(y=\hat{y}_2 \mid x) \right)$$
+
+By annotating only high-uncertainty instances, Active Learning drastically reduces the number of human-labeled samples required to achieve high target-domain accuracy.
