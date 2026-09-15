@@ -643,3 +643,304 @@ response = tokenizer.decode(output_ids[0][input_ids.shape[1]:], skip_special_tok
 print(f"Zero-Shot Output: {response.strip()}") # Output: "Sweden"
 ```
 
+# 4. Popular Pretrained Masked Language Models: BERT and Variants
+
+## 4.1 Bidirectional Encoder Representations from Transformers (BERT)
+
+### 4.1.1 Architectural Foundations: Transformer Encoder vs. Decoder and BiLSTM
+Introduced by Devlin et al. (2018), **BERT (Bidirectional Encoder Representations from Transformers)** represented a landmark breakthrough in Natural Language Processing (NLP). Prior pretrained models exhibited key architectural trade-offs:
+
+1. **ELMo (Bidirectional LSTM)**: Trained separate forward ($\overrightarrow{\text{LSTM}}$) and backward ($\overleftarrow{\text{LSTM}}$) language models independently, concatenating their hidden states at the output. However, LSTMs suffer from sequential processing bottlenecks and cannot model deep inter-token dependencies across distant layers simultaneously.
+2. **GPT (Transformer Decoder)**: Utilized a multi-layer Transformer architecture with unidirectional (left-to-right) masked self-attention. While highly effective for autoregressive text generation, every token $x_i$ can only attend to preceding tokens $(x_1, \dots, x_{i-1})$, preventing the model from incorporating right-side context during representation learning.
+
+BERT overcomes both limitations by leveraging the **Transformer Encoder** architecture. By omitting the causal attention mask, BERT computes deep **bidirectional contextual representations** across all layers simultaneously: every token $x_i$ attends to every other token $x_j$ (both left and right context) at every self-attention layer.
+
+```mermaid
+flowchart TD
+    subgraph Architectures ["Pretrained Language Model Architectural Comparison"]
+        subgraph ELMo_Arch ["ELMo: Shallow Bidirectional (BiLSTM)"]
+            E_Fwd["Forward LSTM Layer"] --> E_Concat["[ Forward ; Backward ]"]
+            E_Bwd["Backward LSTM Layer"] --> E_Concat
+        end
+
+        subgraph GPT_Arch ["GPT: Unidirectional Autoregressive (Transformer Decoder)"]
+            G_Tokens["Tokens (x₁ ... xₙ)"] --> G_Dec["Masked Self-Attention (Left Context Only)"] --> G_Out["Next Token Prediction"]
+        end
+
+        subgraph BERT_Arch ["BERT: Deep Bidirectional (Transformer Encoder)"]
+            B_Tokens["Tokens (x₁ ... xₙ)"] --> B_Enc["Unmasked Self-Attention (Full Left & Right Context)"] --> B_Out["Joint Contextual Representation"]
+        end
+    end
+
+    ELMo_Arch ~~~ GPT_Arch ~~~ BERT_Arch
+```
+
+#### Structural Parameters of BERT
+BERT was originally released in two standard model configurations:
+* **BERT-Base**: $L = 12$ Transformer blocks, hidden dimension $H = 768$, $A = 12$ self-attention heads, total parameters $\approx 110\text{M}$.
+* **BERT-Large**: $L = 24$ Transformer blocks, hidden dimension $H = 1024$, $A = 16$ self-attention heads, total parameters $\approx 340\text{M}$.
+
+
+### 4.1.2 Pre-training Objectives: Masked LM (MLM) and Next Sentence Prediction (NSP)
+Because a standard bidirectional Transformer would allow tokens to indirectly "see themselves" in a traditional next-token language modeling task, BERT replaces traditional language modeling with two self-supervised pre-training objectives: **Masked Language Modeling (MLM)** and **Next Sentence Prediction (NSP)**.
+
+```mermaid
+flowchart TD
+    subgraph Pretraining ["BERT Joint Pre-Training Tasks"]
+        subgraph DataPrep ["Unannotated Text Pair Corpus"]
+            RawPair["Sentence A + Sentence B"]
+        end
+
+        subgraph MLM_Task ["Task 1: Masked Language Model (MLM)"]
+            Masking["Randomly Mask 15% Tokens"] --> MLM_Loss["Cross-Entropy Loss over Vocabulary"]
+        end
+
+        subgraph NSP_Task ["Task 2: Next Sentence Prediction (NSP)"]
+            CLS_Token["[CLS] Representation"] --> NSP_Loss["Binary Cross-Entropy Loss (IsNext / NotNext)"]
+        end
+
+        DataPrep --> MLM_Task
+        DataPrep --> NSP_Task
+        MLM_Task & NSP_Task --> TotalLoss["Total Pre-Training Loss: L_BERT = L_MLM + L_NSP"]
+    end
+```
+
+#### 1. Masked Language Modeling (MLM)
+In MLM (a Cloze task), $15\%$ of all input subword tokens are selected at random for prediction. To mitigate the discrepancy between pre-training (where `[MASK]` tokens exist) and fine-tuning (where `[MASK]` tokens never appear), the chosen $15\%$ tokens undergo a specialized replacement strategy:
+* **$80\%$ of the time**: Replaced with the explicit `[MASK]` token (e.g., `"my dog is hairy"` $\rightarrow$ `"my dog is [MASK]"`).
+* **$10\%$ of the time**: Replaced with a random token from the vocabulary (e.g., `"my dog is hairy"` $\rightarrow$ `"my dog is apple"`). This forces the network to maintain a contextual representation for every token position.
+* **$10\%$ of the time**: Kept unchanged (e.g., `"my dog is hairy"` $\rightarrow$ `"my dog is hairy"`). This biases the representation toward the actual observed word.
+
+Let $\mathcal{M} \subset \{1, 2, \dots, N\}$ denote the set of masked token indices, and $\mathbf{\tilde{X}}$ denote the corrupted input sequence. The MLM loss $\mathcal{L}_{\text{MLM}}$ is the negative log-likelihood of predicting the original tokens $x_i$ ($i \in \mathcal{M}$):
+
+$$\mathcal{L}_{\text{MLM}}(\overrightarrow{\Theta}) = -\sum\limits_{i \in \mathcal{M}} \log ~ p(x_i \mid \mathbf{\tilde{X}}; \overrightarrow{\Theta})$$
+
+#### 2. Next Sentence Prediction (NSP)
+Many downstream NLP tasks (such as Question Answering and Natural Language Inference) require understanding the relationship between two sentences. To learn sentence-level relationships, BERT is trained on binary NSP:
+* Given sentence pair $(A, B)$ in the training text:
+  * **$50\%$ of the time ($y = 1$, `IsNext`)**: Sentence $B$ is the actual sentence that follows Sentence $A$ in the corpus.
+  * **$50\%$ of the time ($y = 0$, `NotNext`)**: Sentence $B$ is a random sentence sampled from a different document in the corpus.
+* The output state $\mathbf{h}\_L^{\text{[CLS]}}$ corresponding to the initial `[CLS]` token is passed through a binary classification layer $\mathbf{W}\_{\text{NSP}} \in \mathbb{R}^{2 \times H}$:
+
+$$\mathcal{L}\_{\text{NSP}}(\overrightarrow{\Theta}) = - \left[ y \log ~ \sigma(\mathbf{h}\_L^{\text{[CLS]}} \mathbf{W}\_{\text{NSP}}^T) + (1 - y) \log ~ (1 - \sigma(\mathbf{h}\_L^{\text{[CLS]}} \mathbf{W}\_{\text{NSP}}^T)) \right]$$
+
+$$\mathcal{L}\_{\text{NSP}}(\overrightarrow{\Theta}) = - \left[ y \log ~ \sigma(\mathbf{h}\_L^{\text{[CLS]}} \right]$$
+
+$$\sigma(\mathbf{h}\_L^{\text{[CLS]}} \mathbf{W}\_{\text{NSP}}^T) + (1 - y) \log ~ (1 - \sigma(\mathbf{h}\_L^{\text{[CLS]}}$$
+
+
+original latex
+
+$$\mathcal{L}_{\text{NSP}}(\overrightarrow{\Theta}) = - \left[ y \log \sigma(\mathbf{h}_L^{\text{[CLS]}} \mathbf{W}_{\text{NSP}}^T) + (1 - y) \log (1 - \sigma(\mathbf{h}_L^{\text{[CLS]}} \mathbf{W}_{\text{NSP}}^T)) \right]$$
+
+
+#### Joint Pre-Training Loss Derivation
+$$\begin{alignat*}{4}
+&& \mathcal{L}_{\text{BERT}}(\overrightarrow{\Theta}) &= \mathcal{L}_{\text{MLM}}(\overrightarrow{\Theta}) + \mathcal{L}_{\text{NSP}}(\overrightarrow{\Theta}) && \text{Total Pre-training Objective Function} \\
+&& &= -\sum\limits_{i \in \mathcal{M}} \log p(x_i \mid \mathbf{\tilde{X}}; \overrightarrow{\Theta}) - \sum\limits_{\text{pairs}} \left[ y \log \hat{y} + (1-y) \log (1-\hat{y}) \right] && \text{Expand MLM and NSP Loss Terms}
+\end{alignat*}$$
+
+
+### 4.1.3 Input Representation and Tokenization
+To process paired or single sentence inputs uniformly, BERT constructs token representations using **WordPiece** subword tokenization (vocabulary size $|\mathcal{V}| \approx 30,000$). 
+
+For any token position $i$, the input embedding vector $\overrightarrow{e}_i \in \mathbb{R}^H$ is constructed as the element-wise sum of three distinct embedding vectors:
+
+$$\overrightarrow{e}_i = \overrightarrow{e}_i^{\text{token}} + \overrightarrow{e}_i^{\text{segment}} + \overrightarrow{e}_i^{\text{position}}$$
+
+```mermaid
+flowchart TD
+    subgraph InputEmbeddings ["BERT Composite Input Layer"]
+        Tokens["Input Tokens: [CLS] Sentence A [SEP] Sentence B [SEP]"]
+        TE["1. Token Embeddings (WordPiece Vocabulary)"]
+        SE["2. Segment Embeddings (Segment A vs. Segment B)"]
+        PE["3. Positional Embeddings (Learnable Position 0 ... N)"]
+
+        Tokens --> TE & SE & PE
+        TE & SE & PE --> Sum["Element-wise Sum: e_i = e_i^token + e_i^segment + e_i^position"]
+        Sum --> TransformerEncoder["Pass into Stacked Transformer Encoder Layers"]
+    end
+```
+
+#### Key Structural Components
+1. **`[CLS]` Token**: Special classification token always placed at index 0 ($i = 0$). Its final hidden vector $\mathbf{h}_L^{\text{[CLS]}}$ serves as the aggregate sequence representation for classification and NSP tasks.
+2. **`[SEP]` Token**: Special separator token inserted between distinct sentences (e.g., separating Sentence $A$ and Sentence $B$) and at the end of the full sequence.
+3. **Segment Embeddings ($\overrightarrow{e}_i^{\text{segment}}$)**: Learnable vectors indicating whether token $i$ belongs to Sentence $A$ or Sentence $B$.
+4. **Positional Embeddings ($\overrightarrow{e}_i^{\text{position}}$)**: Learnable positional embeddings representing absolute token positions $0, 1, \dots, N$.
+
+
+### 4.1.4 Fine-Tuning BERT across Downstream Tasks
+During fine-tuning, the pre-trained MLM and NSP prediction heads are discarded. A lightweight, task-specific output linear layer $\mathbf{W}_y$ is initialized, and all parameters of the underlying BERT backbone (plus $\mathbf{W}_y$) are fine-tuned end-to-end on the target dataset using task-specific cross-entropy loss.
+
+BERT natively handles 4 primary downstream task paradigms:
+
+```mermaid
+flowchart TD
+    subgraph FineTuningParadigms ["BERT Fine-Tuning Task Frameworks"]
+        subgraph SentencePair ["1. Sentence Pair Classification (e.g., MNLI, QQP, RTS)"]
+            SP_In["[CLS] Sentence A [SEP] Sentence B [SEP]"] --> SP_Enc["BERT Backbone"] --> SP_Head["Linear Head on h_L^[CLS]"]
+        end
+
+        subgraph SingleSentence ["2. Single Sentence Classification (e.g., SST-2, CoLA)"]
+            SS_In["[CLS] Sentence [SEP]"] --> SS_Enc["BERT Backbone"] --> SS_Head["Linear Head on h_L^[CLS]"]
+        end
+
+        subgraph QuestionAnswering ["3. Extractive Question Answering (e.g., SQuAD v1.1)"]
+            QA_In["[CLS] Question [SEP] Paragraph [SEP]"] --> QA_Enc["BERT Backbone"] --> QA_Head["Start / End Vectors (s, e) on Paragraph Tokens"]
+        end
+
+        subgraph SingleToken ["4. Single Sentence Tagging / Token Classification (e.g., NER, POS)"]
+            ST_In["[CLS] Sentence Tokens [SEP]"] --> ST_Enc["BERT Backbone"] --> ST_Head["Linear Head per Token Hidden Vector h_L^(i)"]
+        end
+    end
+
+    SentencePair ~~~ SingleSentence ~~~ QuestionAnswering ~~~ SingleToken
+```
+
+#### 1. Sentence Pair Classification
+* **Input Structure**: `[CLS] Sentence A [SEP] Sentence B [SEP]`
+* **Mechanism**: Passed into BERT. The final hidden vector $\mathbf{h}_L^{\text{[CLS]}} \in \mathbb{R}^H$ is multiplied by task classification matrix $\mathbf{W}_y \in \mathbb{R}^{K \times H}$:
+
+$$p(y \mid \mathbf{X}) = \text{Softmax}(\mathbf{h}_L^{\text{[CLS]}} \mathbf{W}_y^T)$$
+
+#### 2. Single Sentence Classification
+* **Input Structure**: `[CLS] Sentence [SEP]`
+* **Mechanism**: Same as sentence pair classification. Used for sentiment analysis (SST-2) and grammatical acceptability (CoLA).
+
+#### 3. Extractive Question Answering (e.g., SQuAD)
+* **Input Structure**: `[CLS] Question [SEP] Paragraph Context [SEP]`
+* **Mechanism**: The model predicts the start token index $i$ and end token index $j$ of the answer span within the paragraph context. Two learnable vectors are introduced: Start Vector $\overrightarrow{s} \in \mathbb{R}^H$ and End Vector $\overrightarrow{e} \in \mathbb{R}^H$.
+* For each paragraph token position $i$ with hidden state $\mathbf{h}_L^{(i)}$:
+
+$$p_{\text{start}}(i) = \dfrac{\exp(\overrightarrow{s} \cdot \mathbf{h}_L^{(i)})}{\sum\limits_{j} \exp(\overrightarrow{s} \cdot \mathbf{h}_L^{(j)})}, \quad p_{\text{end}}(i) = \dfrac{\exp(\overrightarrow{e} \cdot \mathbf{h}_L^{(i)})}{\sum\limits_{j} \exp(\overrightarrow{e} \cdot \mathbf{h}_L^{(j)})}$$
+
+#### 4. Single Sentence Tagging (Token Classification)
+* **Input Structure**: `[CLS] Token 1 Token 2 ... Token N [SEP]`
+* **Mechanism**: Used for Named Entity Recognition (NER) or Part-of-Speech (POS) tagging. The final hidden state $\mathbf{h}_L^{(i)}$ for each individual token $i \in \{1, \dots, N\}$ (excluding `[CLS]` and `[SEP]`) is passed directly into a token-level Softmax classifier:
+
+$$p(y_i \mid \mathbf{X}) = \text{Softmax}(\mathbf{h}_L^{(i)} \mathbf{W}_{\text{tag}}^T)$$
+
+#### PyTorch Fine-Tuning Code Paradigm
+The PyTorch snippet below demonstrates how BERT is adapted for single-sentence sequence classification:
+
+```python
+import torch
+import torch.nn as nn
+from transformers import BertModel, BertConfig
+
+class BertForSequenceClassification(nn.Module):
+    def __init__(self, model_name: str, num_classes: int):
+        super(BertForSequenceClassification, self).__init__()
+        # Load pre-trained BERT encoder backbone
+        self.bert = BertModel.from_pretrained(model_name)
+        self.dropout = nn.Dropout(p=0.1)
+        # Task-specific classification head initialized from scratch
+        self.classifier = nn.Linear(in_features=self.bert.config.hidden_size, out_features=num_classes)
+
+    def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor, token_type_ids: torch.Tensor):
+        # bert_output contains (last_hidden_state, pooler_output)
+        outputs = self.bert(
+            input_ids=input_ids,
+            attention_mask=attention_mask,
+            token_type_ids=token_type_ids
+        )
+        
+        # Extract [CLS] token representation at index 0: shape [batch_size, hidden_size]
+        cls_rep = outputs.last_hidden_state[:, 0, :]
+        cls_rep = self.dropout(cls_rep)
+        
+        # Compute logits for downstream task: shape [batch_size, num_classes]
+        logits = self.classifier(cls_rep)
+        return logits
+```
+
+
+### 4.1.5 Empirical Benchmark Comparison (GLUE Leaderboard)
+BERT demonstrated massive performance improvements over previous pre-training paradigms across benchmark datasets such as GLUE (General Language Understanding Evaluation):
+
+| Model Paradigm | Pre-training Objective | Backbone Architecture | GLUE Benchmark Score | Absolute Gain over Baseline |
+| :--- | :--- | :--- | :--- | :--- |
+| **Glove + Bag-of-Words** | Static Word Embeddings | Feature Averaging | $58.9$ | Baseline ($0.0$) |
+| **Single-Task Baseline** | Trained from Scratch | Task-specific RNNs | $66.2$ | $+7.3$ |
+| **ELMo** | Bidirectional LM | BiLSTM (Frozen Layers) | $68.9$ | $+10.0$ ($+2.7$ over Single-Task) |
+| **GPT** | Autoregressive LM | 12-Layer Transformer Decoder | $72.8$ | $+13.9$ ($+3.9$ over ELMo) |
+| **BERT-Base** | Masked LM + NSP | 12-Layer Transformer Encoder | $79.6$ | $+20.7$ ($+6.8$ over GPT) |
+| **BERT-Large** | Masked LM + NSP | 24-Layer Transformer Encoder | **$80.5$** | **$+21.6$** (**$+7.7$ over GPT**) |
+
+The dramatic performance leap of BERT over GPT and ELMo proved that deep bidirectional encoder representations initialized via Masked Language Modeling outperform unidirectional and shallow-bidirectional feature extractors across diverse NLP tasks.
+
+
+## 4.2 BERT Variants and the "Bertology" Ecosystem
+
+The success of BERT sparked a massive wave of research dedicated to analyzing, compressing, and extending transformer encoder architectures—a subfield often referred to as **"Bertology"**.
+
+```mermaid
+flowchart TD
+    subgraph Ecosystem ["The BERT Innovation Ecosystem"]
+        BERT["Original BERT (Devlin et al., 2018)"]
+        
+        subgraph Optimization ["Architectural & Training Optimizations"]
+            RoBERTa["RoBERTa: Dynamic Masking & Larger Batches"]
+            ALBERT["ALBERT: Parameter Sharing & Factorized Embeddings"]
+            DistilBERT["DistilBERT: Knowledge Distillation (40% smaller)"]
+        end
+
+        subgraph Specialized ["Domain & Multilingual Adaptations"]
+            BioBERT["BioBERT: Biomedical Corpus (PubMed)"]
+            CuBERT["CuBERT: Source Code Analysis"]
+            NonEnglish["Language-Specific: BERTje (Dutch), AlBERTo (Italian)"]
+        end
+
+        BERT --> Optimization
+        BERT --> Specialized
+    end
+```
+
+### 4.2.1 Analysis and Optimization Variants
+
+#### 1. RoBERTa (Robustly Optimized BERT Approach - Liu et al., 2019)
+Liu et al. demonstrated that original BERT was severely undertrained and proposed critical training modifications:
+* **Dynamic Masking**: Replaces BERT's static masking pattern (computed once during data preprocessing) with dynamic masking patterns generated every time a sequence is fed to the model.
+* **Removal of Next Sentence Prediction (NSP)**: Proved that eliminating the NSP objective improves or maintains downstream performance across tasks.
+* **Larger Batch Sizes & Long Sequences**: Trained with mini-batch sizes of 8,000 sequences over 160,000 steps on 160GB of uncompressed text.
+
+#### 2. ALBERT (A Lite BERT - Lan et al., 2019)
+ALBERT addresses the memory footprint and parameter growth of large BERT models through two parameter-reduction techniques:
+* **Factorized Embedding Parameterization**: Decouples token embedding dimension $E$ from hidden layer dimension $H$ ($E \ll H$, e.g., $E = 128, H = 768$). Instead of embedding matrix $\mathbf{W}_e \in \mathbb{R}^{|\mathcal{V}| \times H}$, embeddings are projected via two smaller matrices $\mathbf{W}_e \in \mathbb{R}^{|\mathcal{V}| \times E}$ and $\mathbf{W}_{p} \in \mathbb{R}^{E \times H}$, reducing parameters from $\mathcal{O}(|\mathcal{V}| \times H)$ to $\mathcal{O}(|\mathcal{V}| \times E + E \times H)$.
+* **Cross-Layer Parameter Sharing**: Shares feed-forward network and self-attention parameters across all $L$ Transformer layers, dramatically reducing parameter count while preserving performance.
+* **Sentence Order Prediction (SOP)**: Replaces NSP with SOP, which focuses on modeling inter-sentence coherence by predicting whether two consecutive sentences are in natural order or swapped.
+
+#### 3. DistilBERT (Knowledge Distillation - Sanh et al., 2019)
+DistilBERT uses **Knowledge Distillation** to train a smaller student model under the supervision of a larger teacher BERT model:
+* **Architecture**: Reduces layer count by $50\%$ (e.g., 6 layers instead of 12).
+* **Efficiency**: Retains $97\%$ of BERT's language understanding performance while being $40\%$ smaller in parameter size and $60\%$ faster during CPU/GPU inference.
+
+
+### 4.2.2 Domain-Specific and Language-Specific BERT Models
+
+#### 1. Domain-Specific Adaptations
+* **BioBERT (Lee et al., 2019)**: Initialized with general BERT parameters and fine-tuned/adapted via continued pre-training on PubMed abstracts and PubMed Central full-text articles, significantly outperforming general BERT on biomedical NER, relation extraction, and QA.
+* **CuBERT (Kanade et al., 2020)**: Pre-trained on vast repositories of source code to perform code classification, vulnerability detection, and program analysis.
+
+#### 2. Language-Specific Models
+Pre-training BERT directly on monolingual corpora produces superior representations compared to general multilingual models:
+* **BERTje (de Vries et al., 2019)**: A Dutch monolingual BERT trained on Dutch books, news, and web text.
+* **AlBERTo (Polignano et al., 2019)**: An Italian BERT model tailored for Twitter sentiment and social media analysis.
+
+#### 3. Specialized Architectural Innovations
+* **KBert (Knowledge-enabled BERT)**: Integrates knowledge graphs directly into language representation by inserting entity domain triplets into the input sequence with soft-positional masking.
+* **Q8BERT**: Implements 8-bit quantization during training to enable ultra-low-latency deployment on edge devices.
+* **LiBERT (Linguistically Informed BERT)**: Incorporates explicit linguistic structure (such as syntactic dependency parses) into self-attention heads.
+
+
+### 4.2.3 Comparative Overview Matrix of BERT Variants
+
+| Variant | Key Architectural / Training Innovation | Parameter Efficiency | Primary Strengths & Use Cases |
+| :--- | :--- | :--- | :--- |
+| **BERT-Base** | Masked LM + NSP, 12-layer Encoder | $110\text{M}$ params (Baseline) | General-purpose contextual embedding & fine-tuning |
+| **RoBERTa** | Dynamic masking, no NSP, $10\times$ training data | $125\text{M} - 355\text{M}$ params | SOTA performance on GLUE, robust generalization |
+| **ALBERT** | Factorized embeddings ($E=128$), layer parameter sharing | $12\text{M} - 235\text{M}$ params ($18\times$ fewer params than BERT-Large) | Memory-constrained training, low parameter footprint |
+| **DistilBERT** | Knowledge distillation ($6$ layers), loss on teacher logits | $66\text{M}$ params ($40\%$ reduction) | Fast CPU inference, mobile & edge deployment |
+| **BioBERT** | Continued pre-training on PubMed & PMC corpora | $110\text{M}$ params | Biomedical NER, relation extraction, clinical QA |
+| **CuBERT** | Pre-trained on GitHub open-source codebases | $110\text{M}$ params | Source code classification & software bug detection |
+| **BERTje / AlBERTo** | Monolingual pre-training (Dutch / Italian) | $110\text{M}$ params | High-precision regional NLP & social media analysis |
