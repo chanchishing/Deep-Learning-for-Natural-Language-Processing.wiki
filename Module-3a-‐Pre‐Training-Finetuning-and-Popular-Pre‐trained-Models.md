@@ -722,17 +722,7 @@ Many downstream NLP tasks (such as Question Answering and Natural Language Infer
   * **$50\%$ of the time ($y = 0$, `NotNext`)**: Sentence $B$ is a random sentence sampled from a different document in the corpus.
 * The output state $\mathbf{h}\_L^{\text{[CLS]}}$ corresponding to the initial `[CLS]` token is passed through a binary classification layer $\mathbf{W}\_{\text{NSP}} \in \mathbb{R}^{2 \times H}$:
 
-$$\mathcal{L}\_{\text{NSP}}(\overrightarrow{\Theta}) = - \left[ y \log ~ \sigma(\mathbf{h}\_L^{\text{[CLS]}} \mathbf{W}\_{\text{NSP}}^T) + (1 - y) \log ~ (1 - \sigma(\mathbf{h}\_L^{\text{[CLS]}} \mathbf{W}\_{\text{NSP}}^T)) \right]$$
-
-$$\mathcal{L}\_{\text{NSP}}(\overrightarrow{\Theta}) = - \left[ y \log ~ \sigma(\mathbf{h}\_L^{\text{[CLS]}} \right]$$
-
-$$\sigma(\mathbf{h}\_L^{\text{[CLS]}} \mathbf{W}\_{\text{NSP}}^T) + (1 - y) \log ~ (1 - \sigma(\mathbf{h}\_L^{\text{[CLS]}}$$
-
-
-original latex
-
-$$\mathcal{L}_{\text{NSP}}(\overrightarrow{\Theta}) = - \left[ y \log \sigma(\mathbf{h}_L^{\text{[CLS]}} \mathbf{W}_{\text{NSP}}^T) + (1 - y) \log (1 - \sigma(\mathbf{h}_L^{\text{[CLS]}} \mathbf{W}_{\text{NSP}}^T)) \right]$$
-
+$$\mathcal{L}_{\text{NSP}}(\overrightarrow{\Theta}) = - \Biggl[ y~\log~\sigma(\mathbf{h}_L^{\text{[CLS]}} \mathbf{W}_{\text{NSP}}^T) + (1 - y) ~ \log ~ \biggr(1 - \sigma\biggr(\mathbf{h}_L^{\text{[CLS]}} \mathbf{W}_{\text{NSP}}^T\biggr)\biggr) \Biggl]$$
 
 #### Joint Pre-Training Loss Derivation
 $$\begin{alignat*}{4}
