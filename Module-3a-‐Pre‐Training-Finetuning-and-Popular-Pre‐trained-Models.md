@@ -274,7 +274,9 @@ Layer 2        : [ Forward LSTM Layer 2 ] <---> [ Backward LSTM Layer 2 ]
                    |            |            |             |
 Task Layer     : Linear Combination: \mathbf{ELMo}\_k^{\text{task}}
 ```
+
 #### **The ELMo Representation Formula**
+The $\mathbf{ELMo}\_k^{\text{task}}$ formula integrate ELMo into a downstream target task model, ELMo collapses all layer representations into a single task-specific vector $\mathbf{ELMo}_k^{\text{task}}$:
 
 $$\mathbf{ELMo}\_k^{\text{task}} = \gamma^{\text{task}} \sum\limits_{j=0}^{L} s_j^{\text{task}} \overrightarrow{h}\_{k, j}^{\text{LM}}$$
 
@@ -285,7 +287,7 @@ $$\mathbf{ELMo}\_k^{\text{task}} = \gamma^{\text{task}} \sum\limits_{j=0}^{L} s_
 * **$j$**: The layer index within the ELMo architecture, ranging from $j = 0$ (the character-level CNN output) to $j = L$ (the top BiLSTM layer).
 * **$L$**: The total number of stacked BiLSTM layers in the pre-trained model (e.g., $L = 2$ in standard ELMo).
 * **$s_j^{\text{task}}$**: The learnable, softmax-normalized scalar weight assigned to layer $j$ for the target task, satisfying $\sum\limits_{j=0}^L s_j^{\text{task}} = 1$. This allows the downstream model to decide how much importance to place on syntactic features (lower layers) versus semantic features (higher layers).
-* **$\overrightarrow{h}\_{k, j}^{\text{LM}}$**: The pre-trained, concatenated bidirectional representation vector for token $k$ at layer $j$, where $\overrightarrow{h}\_{k, 0}^{\text{LM}}$ is the character-CNN output and $\overrightarrow{h}\_{k, j}^{\text{LM}} = [\overrightarrow{h}\_{k, j}^{\text{LM}} \;;\, \overleftarrow{h}\_{k, j}^{\text{LM}}]$ for $j \ge 1$.
+* **$\overrightarrow{h}\_{k, j}^{\text{LM}}$**: The pre-trained, concatenated bidirectional representation vector for token $k$ at layer $j$, where $\overrightarrow{h}\_{k, 0}^{\text{LM}}$ is the character-CNN output and $\overrightarrow{h}\_{k, j}^{\text{LM}} = [\overrightarrow{h}\_{k, j}^{\text{LM}} \; \overleftarrow{h}\_{k, j}^{\text{LM}}]$ for $j \ge 1$.
 * Character-Level CNN Layer ($j=0$): Raw character sequences are passed through character convolutions and max-pooling to form a context-independent token representation. This design makes ELMo completely robust to out-of-vocabulary (OOV) tokens by extracting sub-word morphological patterns.
 * Stacked Bidirectional LSTMs ($j=1, \dots, L$): The character-level embeddings pass through $L$ layers of BiLSTMs to extract deep contextual representations.
 
@@ -304,24 +306,9 @@ $$p(x_1, x_2, \dots, x_N) = \prod\limits_{k=1}^N p(x_k \mid x_{k+1}, x_{k+2}, \d
 
 The joint log-likelihood objective maximized during pretraining is:
 
-$$\mathcal{L}_{\text{BiLM}} = \sum\limits_{k=1}^N \left( \log p(x_k \mid x_1, \dots, x_{k-1}; \Theta_x, \overrightarrow{\Theta}_{\text{LSTM}}, \Theta_s) + \log p(x_k \mid x_{k+1}, \dots, x_N; \Theta_x, \overleftarrow{\Theta}_{\text{LSTM}}, \Theta_s) \right)$$
+$$\mathcal{L}\_{\text{BiLM}} = \sum\limits_{k=1}^N \left( \log ~ p(x_k \mid x_1, \dots, x_{k-1}; \Theta_x, \overrightarrow{\Theta}_{\text{LSTM}}, \Theta_s) + \log ~ p(x_k \mid x_{k+1}, \dots, x_N; \Theta_x, \overleftarrow{\Theta}_{\text{LSTM}}, \Theta_s) \right)$$
 
-where $\Theta_x$ represents the character CNN parameters, $\Theta_s$ represents the Softmax output parameters, and $\overrightarrow{\Theta}_{\text{LSTM}}, \overleftarrow{\Theta}_{\text{LSTM}}$ represent the forward and backward LSTM parameters.
-
-#### 2.3.2.3 Integration into Downstream Tasks (Linear Combination of Layer Hidden States)
-For a given token $x_k$, an $L$-layer BiLM produces $2L + 1$ representations:
-
-$$\mathbf{R}_k = \{ \overrightarrow{h}_{k, 0}^{\text{LM}}, \overrightarrow{h}_{k, j}^{\text{LM}}, \overleftarrow{h}_{k, j}^{\text{LM}} \mid j = 1, \dots, L \}$$
-
-where $\overrightarrow{h}_{k, 0}^{\text{LM}}$ is the character CNN output, and $\overrightarrow{h}_{k, j}^{\text{LM}} = [\overrightarrow{h}_{k, j}^{\text{LM}} \,;\, \overleftarrow{h}_{k, j}^{\text{LM}}]$ is the concatenated bidirectional hidden state at layer $j$.
-
-To integrate ELMo into a downstream target task model, ELMo collapses all layer representations into a single task-specific vector $\mathbf{ELMo}_k^{\text{task}}$:
-
-$$\mathbf{ELMo}_k^{\text{task}} = \gamma^{\text{task}} \sum\limits_{j=0}^L s_j^{\text{task}} \overrightarrow{h}_{k, j}^{\text{LM}}$$
-
-where:
-* $s_j^{\text{task}}$ are normalized task-specific layer weights satisfying $\sum\limits_{j=0}^L s_j^{\text{task}} = 1$ (computed via Softmax over unconstrained scalar parameters).
-* $\gamma^{\text{task}}$ is a scalar parameter allowing the downstream model to scale the overall magnitude of the ELMo representation.
+where $\Theta_x$ represents the character CNN parameters, $\Theta_s$ represents the Softmax output parameters, and $\overrightarrow{\Theta}\_{\text{LSTM}}, \overleftarrow{\Theta}\_{\text{LSTM}}$ represent the forward and backward LSTM parameters.
 
 **Empirical Impact Across NLP Tasks (Peters et al., 2018)**:
 
