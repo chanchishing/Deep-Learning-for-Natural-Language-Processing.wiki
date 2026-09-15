@@ -391,3 +391,255 @@ optimizer = torch.optim.AdamW([
 ])
 ```
 
+# 3. Popular Pretrained Language Models: GPT and GPT-2
+
+## 3.1 Generative Pretrained Transformer (GPT)
+
+### 3.1.1 Architecture: Transformer Decoder and Autoregressive LM Objective
+Introduced by Radford et al. (2018), the **Generative Pretrained Transformer (GPT)** represented a paradigm shift in NLP by transitioning from contextualized word embeddings (such as ELMo) to full-model generative pretraining using the **Transformer Decoder** architecture.
+
+Unlike ELMo, which utilizes bidirectional LSTMs trained on isolated sentences, GPT is pre-trained on long, continuous spans of text using a standard **Autoregressive (Forward) Language Modeling** objective.
+
+#### Mathematical Formulation of Autoregressive Pretraining Objective
+Given an unannotated corpus of tokens $\mathbf{X} = (x\_1, x\_2, \dots, x\_N)$, the model maximizes the log-likelihood of predicting the current token $x\_k$ given its preceding left context $(x\_1, x\_2, \dots, x\_{k-1})$ over context window size $k$:
+
+$$\mathcal{L}\_1(\mathbf{X}) = \sum\limits_{i=1}^N \log ~ p(x\_i \mid x\_{i-k}, \dots, x\_{i-1}; \overrightarrow{\Theta})$$
+
+where $\overrightarrow{\Theta}$ denotes the trainable parameters of the Transformer model.
+
+The conditional probability distribution $p(x\_i \mid x\_{i-k}, \dots, x\_{i-1})$ is modeled by passing the token embeddings through stacked Transformer decoder blocks:
+
+$$\begin{alignat*}{4}
+&& \mathbf{h}\_0 &= \mathbf{X} \mathbf{W}\_e + \mathbf{W}\_p && \text{Sum of Token and Positional Embeddings} \\
+&& \mathbf{h}\_l &= \text{TransformerBlock}(\mathbf{h}\_{l-1}) \quad \forall \, l \in \{1, 2, \dots, L\} && \text{Pass through } L \text{ Masked Decoder Layers} \\
+&& p(x\_i \mid x\_{i-k}, \dots, x\_{i-1}) &= \text{Softmax}(\mathbf{h}\_L \mathbf{W}\_e^T) && \text{Project to Vocabulary Space via Softmax}
+\end{alignat*}$$
+
+where $\mathbf{W}\_e$ is the token embedding matrix and $\mathbf{W}\_p$ is the learnable positional embedding matrix.
+
+#### Architectural Specifications (Original GPT)
+* **Backbone**: 12-layer Transformer Decoder with masked multi-head self-attention.
+* **Hidden Dimension ($d_{\text{model}}$)**: 768.
+* **Attention Heads**: 12.
+* **Total Parameters**: Approximately 117 Million ($\approx 1.17 \times 10^8$).
+* **Pretraining Data**: BookCorpus ($\approx 1 \times 10^9$ tokens across long continuous text passages).
+
+```mermaid
+flowchart TD
+    subgraph GPT_Arch ["GPT Autoregressive Architecture"]
+        InputTokens["Input Subword Sequence: (x₁, x₂, ..., x_k)"] --> EmbedSum["Token + Positional Embeddings (h₀)"]
+        EmbedSum --> Dec1["Transformer Decoder Layer 1 (Masked Self-Attention)"]
+        Dec1 --> Dec2["Transformer Decoder Layer 2"]
+        Dec2 --> DecL["Transformer Decoder Layer L (L = 12)"]
+        DecL --> SoftmaxLayer["Output Softmax Head: p(x_i | x₁...x_{i-1})"]
+    end
+```
+
+
+### 3.1.2 Subword Tokenization: Byte-Pair Encoding (BPE)
+Static word embeddings relied on fixed vocabulary lookups $\mathcal{V}$, which suffered from Out-of-Vocabulary (OOV) bottlenecks when encountering unseen word forms. GPT resolves this issue by adopting **Byte-Pair Encoding (BPE)**, a subword tokenization algorithm.
+
+#### Mechanics of BPE Tokenization
+BPE operates between character-level and word-level granularities:
+1. Initialize the vocabulary $\mathcal{V}$ with all individual base characters.
+2. Iteratively count co-occurrence frequencies of adjacent symbol pairs in the text corpus.
+3. Merge the most frequently occurring pair $(s\_i, s\_j)$ into a new subword token $s_{ij}$ and add it to $\mathcal{V}$.
+4. Repeat the merge step until reaching a target vocabulary size $|\mathcal{V}|$ (e.g., 40,000 subword units).
+
+**Computer Science Intuition**:
+Subword tokenization strikes an optimal balance between compression and coverage:
+* Frequent words (e.g., `"learning"`) remain single tokens.
+* Rare or compound words are decomposed into subword units (e.g., `"pretraining"` $\to$ `"pre"`, `"##train"`, `"##ing"`).
+* OOV errors are eliminated because any unknown word can be safely decomposed down to its constituent base characters.
+
+
+### 3.1.3 Architectural Comparison: GPT vs. ELMo
+
+While both ELMo and GPT leverage language modeling for transfer learning, their structural assumptions and parameter transfer mechanisms differ fundamentally.
+
+| Architectural Dimension | ELMo (Peters et al., 2018) | GPT (Radford et al., 2018) |
+| :--- | :--- | :--- |
+| **Neural Backbone** | Stacked Bidirectional LSTMs + Char-CNN | Transformer Decoder (Masked Self-Attention) |
+| **Pretraining Objective** | Joint Bidirectional LM (Separate Forward & Backward LSTMs) | Autoregressive (Forward-only) LM |
+| **Contextual Scope** | Shallow concatenation of forward and backward states | Deep causal self-attention over long text spans |
+| **Pretrained Parameter Transfer Scope** | Embedding Layer Replacement (BiLSTM parameters frozen/combined) | Full Backbone Pretraining (Entire Transformer fine-tuned) |
+| **Target Task Adaptation** | Task-specific linear combination of layers ($\mathbf{ELMo}\_k^{\text{task}}$) | Task-specific classification head added on top of Transformer |
+| **Pretraining Context Unit** | Isolated individual sentences | Long continuous spans of text |
+
+
+| Model Approach | GLUE Benchmark Score | Absolute Improvement |
+| :--- | :---: | :---: |
+| **Glove + Bag-of-Words** | 58.9 | Baseline |
+| **Single Task Baseline** | 66.2 | $+7.3$ |
+| **ELMo + Baseline** | 68.9 | $+2.7$ |
+| **GPT (Full Transformer Fine-Tuning)** | **72.8** | **$+3.9$ over ELMo** |
+
+
+### 3.1.4 Task-Specific Fine-Tuning Adaptations
+
+#### 3.1.4.1 Input Structuring for Downstream Tasks (Classification, Entailment, Similarity, Multiple Choice)
+
+The original GPT framework (*Radford et al., 2018*) decouples training into two sequential phases: an **Unsupervised Pre-Training Phase**, where the 12-layer Transformer Decoder learns broad syntactic and semantic representations on massive unlabeled text (BookCorpus) via forward language modeling, and a **Supervised Fine-Tuning Phase**, where copies of the pre-trained backbone are individually adapted to specific target tasks. Rather than redesigning the neural architecture for each downstream task, GPT converts diverse task structures into unified, flat token sequences $\mathbf{X}$ using special boundary tokens:
+* `[Start]`: Marks the initial start of an input sequence.
+* `[Delim]`: Delimiter token separating distinct text segments (e.g., separating Premise and Hypothesis in NLI, or Text A and Text B in Similarity).
+* `[Extract]`: Special final sequence token whose top-layer hidden state vector $\mathbf{h}_L^{\text{[Extract]}}$ serves as the aggregate text representation passed into a task-specific linear output head.
+
+```mermaid
+flowchart TD
+    subgraph Classification ["1. Text Classification"]
+        C_In["[Start] Text Sequence [Extract]"] --> C_TRF["Transformer Backbone"] --> C_Head["Linear Classifier Head"]
+    end
+
+    subgraph Entailment ["2. Natural Language Inference (Entailment)"]
+        E_In["[Start] Premise [Delim] Hypothesis [Extract]"] --> E_TRF["Transformer Backbone"] --> E_Head["Linear Classifier Head"]
+    end
+
+    subgraph Similarity ["3. Semantic Text Similarity"]
+        S_In1["[Start] Text A [Delim] Text B [Extract]"] --> S_TRF1["Transformer Backbone"]
+        S_In2["[Start] Text B [Delim] Text A [Extract]"] --> S_TRF2["Transformer Backbone"]
+        S_TRF1 & S_TRF2 --> S_Concat["Element-wise Addition / Concatenation"] --> S_Head["Linear Classifier Head"]
+    end
+
+    subgraph MultiChoice ["4. Multiple Choice Question Answering"]
+        M_In["[Start] Context [Delim] Choice i [Extract]"] --> M_TRF["Transformer Backbone"] --> M_Head["Linear Layer + Softmax over Choices"]
+    end
+
+    %% Enforce Vertical Stacking Sequence
+    Classification ~~~ Entailment ~~~ Similarity ~~~ MultiChoice
+```
+
+1. **Text Classification**:
+   Input: `[Start] Text [Extract]`
+   
+   The representation vector $\mathbf{h}\_L^{\text{[Extract]}}$ is fed into a newly added linear output layer $\mathbf{W}\_y$:
+
+   $$p(y \mid \mathbf{X}) = \text{Softmax}(\mathbf{h}\_L^{\text{[Extract]}} \mathbf{W}\_y)$$
+
+2. **Entailment (NLI)**:
+   Input: `[Start] Premise [Delim] Hypothesis [Extract]`
+
+   Premise and hypothesis are concatenated into a single flat sequence separated by `[Delim]`, enabling **self-attention** across both segments within the Transformer layers for the fine-tuned classifier to learn if the hypothesis is **`Entailment`**, **`Contradiction`**, or **`Neutral`** with respect to the premise.
+
+
+3. **Semantic Similarity**:
+   Input: Because similarity is symmetric, the model processes both orderings:
+
+   $\mathbf{X}_1=$ `[Start] Text A [Delim] Text B [Extract]`
+
+   $\mathbf{X}_2=$ `[Start] Text B [Delim] Text A [Extract]`
+
+
+   The extracted representations $\mathbf{h}\_{L, X_1}^{\text{[Extract]}}$ and $\mathbf{h}\_{L, X_2}^{\text{[Extract]}}$ are summed or concatenated element-wise and passed to the linear classifier head.
+
+4. **Multiple Choice**:
+   Input: For a question context $Context$ with candidate choice answers $\{A\_1, A\_2, \dots, A\_n\}$, $n$ separate input sequences are constructed:
+
+   $\mathbf{X}\_1=$`[Start] Context [Delim] A_1 [Extract]`
+
+   $\mathbf{X}\_2=$`[Start] Context [Delim] A_2 [Extract]`
+
+   $$\vdots$$
+
+   $\mathbf{X}\_1=$`[Start] Context [Delim] A_n [Extract]`
+
+
+   Each sequence is processed through the Transformer, yielding logits that pass through a Softmax distribution over all candidate options.
+
+#### Auxiliary Fine-Tuning Objective
+To prevent catastrophic forgetting during supervised fine-tuning, GPT optimizes a joint objective combining the target task loss $\mathcal{L}\_2(\mathcal{D}\_{\text{target}})$ with an auxiliary language modeling loss $\mathcal{L}\_1(\mathcal{D}\_{\text{target}})$:
+
+$$\mathcal{L}\_{\text{joint}}(\mathcal{D}\_{\text{target}}) = \mathcal{L}\_2(\mathcal{D}\_{\text{target}}) + \lambda \mathcal{L}\_1(\mathcal{D}\_{\text{target}})$$
+
+where $\lambda$ is a hyperparameter scaling the auxiliary language modeling objective.
+
+
+## 3.2 GPT-2: Scaled Autoregressive Models and Zero-Shot Transfer
+
+### 3.2.1 Scale Expansion (1.5B Parameters, 48 Layers, WebText Corpus)
+Released by Radford et al. (2019), **GPT-2** demonstrated that scaling up model capacity and pretraining data volume yields qualitative leaps in model capability.
+
+#### Model and Data Scaling Comparison
+
+| Specification Parameter | GPT (2018) | GPT-2 (2019) | Scaling Factor |
+| :--- | :--- | :--- | :---: |
+| **Total Parameters** | $1.17 \times 10^8$ (117M) | $1.542 \times 10^9$ (1.5B) | $\approx 13 \times$ |
+| **Transformer Layers ($L$)** | 12 | 48 | $4 \times$ |
+| **Hidden Dimension ($d_{\text{model}}$)** | 768 | 1600 | $\approx 2.1 \times$ |
+| **Attention Heads** | 12 | 25 | $>2 \times$ |
+| **Pretraining Dataset** | BookCorpus (1B tokens) | **WebText** (40GB, ~8M documents) | $\approx 10 \times$ |
+| **Primary Transfer Paradigm** | Supervised Fine-Tuning | **Zero-Shot Task Transfer** | Structural Shift |
+
+| Model Variant | Layers ($L$) | Hidden Dimension ($d_{\text{model}}$) | Parameter Count |
+| :--- | :---: | :---: | :---: |
+| **GPT-2 Small** | 12 | 768 | 117M |
+| **GPT-2 Medium** | 24 | 1024 | 345M |
+| **GPT-2 Large** | 36 | 1280 | 762M |
+| **GPT-2 Extra Large (XL)** | 48 | 1600 | **1.5B (1,542M)** |
+
+
+### 3.2.2 Unsupervised Multitask Learning Paradigm
+The central thesis of GPT-2—entitled *"Language Models are Unsupervised Multitask Learners"*—is that a sufficiently large language model trained on a diverse corpus automatically learns to perform multiple NLP tasks without explicit task-specific supervised fine-tuning.
+
+Mathematically, traditional supervised learning models the task-specific conditional probability:
+
+$$p(y \mid x)$$
+
+In contrast, an unsupervised multitask language model conditions token predictions on both the input context $x$ and a **task specification indicator** $t$:
+
+$$p(y \mid x, t)$$
+
+By consuming millions of web pages in the WebText corpus, the model encounters natural task demonstrations (e.g., text passages followed by translation pairs, summary blocks, or Q&A formats), effectively learning $p(y \mid x, t)$ purely from self-supervised next-token prediction.
+
+
+### 3.2.3 Zero-Shot Task Transfer Dynamics (In-Context Demonstrations & Prompting)
+**Zero-Shot Task Transfer** refers to evaluating a pretrained model on a downstream target task without performing any gradient updates or parameter fine-tuning ($\Delta \overrightarrow{\Theta} = \mathbf{0}$).
+
+#### Mechanism of In-Context Prompting
+At test time, the target task is framed as a text completion prompt. The input prompt contains relevant background context, natural task demonstrations, and a query marker, prompting the autoregressive model to generate the correct output token sequence.
+
+```
+Zero-Shot Reading Comprehension Prompt Example (CoQa Benchmark)
+==============================================================
+[ Context Passage ] : Katherine and Tom live in Sweden. Tom goes everywhere with Katherine...
+[ Demonstration 1 ] : Q: How old is Katherine? A: 54
+[ Demonstration 2 ] : Q: Where does she live? A:
+[ Model Generation] : Sweden (or Stockholm)
+```
+
+#### Empirical Results on Benchmark Tasks
+* **CoQa (Conversational Question Answering)**: Reached **55.0 F1 score** in a zero-shot setting, matching or outperforming 3 out of 4 supervised baseline models trained on over 127,000 labeled training examples.
+* **Language Modeling Benchmarks**: Achieved state-of-the-art perplexity results on 7 out of 8 tested language modeling datasets in a zero-shot setting.
+* **Performance Scaling Law**: Zero-shot task performance scales in a log-linear fashion as model parameters and dataset size increase.
+
+```python
+# PyTorch Paradigm Concept: Zero-Shot Inference with GPT-2
+
+import torch
+from transformers import GPT2LMHeadModel, GPT2Tokenizer
+
+# Load pretrained GPT-2 model and BPE tokenizer
+tokenizer = GPT2Tokenizer.from_pretrained("gpt2-xl")
+model = GPT2LMHeadModel.from_pretrained("gpt2-xl")
+model.eval() # Set model to evaluation mode (no parameter updates)
+
+# Formulate task as an in-context prompt (Zero-Shot Question Answering)
+prompt = (
+    "Context: Katherine and Tom live in Sweden. Tom goes everywhere with Katherine.\n"
+    "Q: Where does Katherine live?\n"
+    "A:"
+)
+
+input_ids = tokenizer.encode(prompt, return_tensors="pt")
+
+# Generate target tokens autoregressively without updating weights (requires_grad = False)
+with torch.no_grad():
+    output_ids = model.generate(
+        input_ids, 
+        max_new_tokens=5, 
+        pad_token_id=tokenizer.eos_token_id
+    )
+
+response = tokenizer.decode(output_ids[0][input_ids.shape[1]:], skip_special_tokens=True)
+print(f"Zero-Shot Output: {response.strip()}") # Output: "Sweden"
+```
+
