@@ -935,34 +935,76 @@ Pre-training BERT directly on monolingual corpora produces superior representati
 | **CuBERT** | Pre-trained on GitHub open-source codebases | $110\text{M}$ params | Source code classification & software bug detection |
 | **BERTje / AlBERTo** | Monolingual pre-training (Dutch / Italian) | $110\text{M}$ params | High-precision regional NLP & social media analysis |
 
+
 # 5. Domain Adaptation
 
 ## 5.1 Motivation and Domain Shift Dynamics
 
 ### 5.1.1 General-Domain Pretraining vs. Target-Domain Mismatch
-Large-scale pretrained language models (such as GPT or BERT) are predominantly trained on general-domain web text corpora (e.g., Wikipedia, BookCorpus, WebText). While these massive datasets endow the model with broad syntactic comprehension and world knowledge, a fundamental discrepancy arises when deploying these models to specialized target domains—such as clinical medicine, legal contracts, or educational classroom transcripts.
 
-In standard supervised fine-tuning, the parameter vector $\overrightarrow{\theta}$ initialized from general pretraining $\overrightarrow{\theta}\_{\text{source}}^*$ is directly optimized on target task data $\mathcal{D}\_{\text{target}}$. When $\mathcal{D}\_{\text{target}}$ originates from a highly specialized distribution $P\_{\text{target}}(x, y)$ that differs significantly from the source pretraining distribution $P\_{\text{source}}(x)$, the model encounters a severe **domain shift**:
+#### 1. Intuitive Conceptual Framework: The Physical Skill Analogy
+To understand why pre-trained language models succeed or fail when applied to new tasks, consider how humans transfer physical skills between domains:
+
+* **Running $\rightarrow$ Riding a Motorcycle (High Domain Divergence)**: If an athlete trained exclusively in track running is tasked with riding a motorcycle, the physical mechanics (gait, stride, leg fatigue) offer virtually no overlap with controlling a heavy motorized vehicle. The transferability is minimal, requiring the individual to learn vehicle control almost entirely from scratch.
+* **Riding a Bicycle $\rightarrow$ Riding a Motorcycle (Low Domain Divergence)**: Conversely, someone who has mastered riding a bicycle has already acquired essential motor skills: two-wheel balance, counter-steering dynamics, spatial navigation, and road awareness. This prior experience provides a warm initialization ($\overrightarrow{\theta}_{\text{source}}^*$) that drastically reduces the learning curve for operating a motorcycle.
+
+In Natural Language Processing (NLP), large-scale pre-training on general-domain corpora (e.g., Wikipedia, BookCorpus, WebText) serves as the "bicycle training." While general pre-training endows a model with foundational syntactic comprehension and world knowledge, deploying this model to a highly specialized target domain—such as clinical medicine, legal contracts, or complex financial filings—presents a fundamental **domain shift**. If the target domain is drastically distant from general text, general pre-training alone is insufficient.
+
+
+#### 2. Mathematical Formalization of Domain Shift and True Risk
+In standard supervised fine-tuning, the parameter vector $\overrightarrow{\theta}$ initialized from general pre-training $\overrightarrow{\theta}\_{\text{source}}^*$ is directly optimized on target task data $\mathcal{D}\_{\text{target}}$. When $\mathcal{D}\_{\text{target}}$ originates from a specialized distribution $P_{\text{target}}(x, y)$ that diverges significantly from the general pre-training distribution $P\_{\text{source}}(x)$, the distribution mismatch and target performance are formalized as:
 
 $$\begin{alignat*}{4}
 && D_{\text{KL}}(P_{\text{target}}(x) \parallel P_{\text{source}}(x)) &> 0 && \text{Kullback-Leibler Divergence between Target and Source Domains} \\
 && \mathcal{R}_{\text{target}}(\overrightarrow{\theta}) &= \mathbb{E}_{(x, y) \sim P_{\text{target}}} [\ell(f(x; \overrightarrow{\theta}), y)] && \text{True Risk on Target Domain Distribution}
 \end{alignat*}$$
 
-> **Remark: Kullback-Leibler Divergence Intuition**
->
-> * **Intuitive Meaning**: Kullback-Leibler (KL) Divergence measures the "information loss" (or unexpected surprise) incurred when approximating the true target domain distribution $P_{\text{target}}(x)$ (e.g., specialized medical text) using the pre-trained source distribution $P_{\text{source}}(x)$ (e.g., general Wikipedia text). A value $D_{\text{KL}} > 0$ quantifies the severity of **domain shift**.
-> * **Reading the Notation $D_{\text{KL}}(P_{\text{target}}(x) \parallel P_{\text{source}}(x))$**:
->   * **The Parallel Line Separator (`\parallel`)**: Serves as a directional separator meaning *"relative to"* or *"from"*. Because KL-divergence is asymmetric ($D\_{\text{KL}}(P \parallel Q) \neq D_{\text{KL}}(Q \parallel P)$), the notation places the true reference distribution ($P\_{\text{target}}$) on the left of `\parallel` and the approximating distribution ($P\_{\text{source}}$) on the right.
 
-When the domain divergence $D\_{\text{KL}}$ is large, initializing directly at $\overrightarrow{\theta}\_{\text{source}}^*$ causes suboptimal convergence or severe overfitting if the target labeled dataset size $N_t$ is small. **Domain Adaptation** is the process of adjusting the model's representations to the target domain distribution $P\_{\text{target}}(x)$ prior to or during fine-tuning, typically leveraging abundant unlabeled target-domain text $\mathcal{D}\_{\text{target}}^{\text{unlabeled}}$.
+#### 3. Breakdown of Mathematical Formulas: Intuition, Notation, and Reading Conventions
 
-| Dimension | General Pretraining Domain ($P_{\text{source}}$) | Target Application Domain ($P_{\text{target}}$) |
+##### A. Kullback-Leibler Divergence: $D_{\text{KL}}(P_{\text{target}}(x) \parallel P_{\text{source}}(x)) > 0$
+* **Intuitive Meaning**: $D_{\text{KL}}$ measures the information loss (or unexpected surprise) incurred when approximating the true target domain distribution $P_{\text{target}}(x)$ (e.g., electronic health records) using the model's pre-trained source distribution $P_{\text{source}}(x)$ (e.g., Wikipedia). A non-zero value quantifies the severity of **domain shift**.
+* **The Parallel Line Separator ($\parallel$)**: Serves as a directional separator meaning *"relative to"* or *"from"*. Because KL divergence is non-symmetric—meaning $D_{\text{KL}}(P_{\text{target}} \parallel P_{\text{source}}) \neq D_{\text{KL}}(P_{\text{source}} \parallel P_{\text{target}})$—the notation explicitly places the true underlying target distribution ($P_{\text{target}}$) on the left of $\parallel$ and the reference pre-trained distribution ($P_{\text{source}}$) on the right.
+
+##### B. True Risk: $\mathcal{R}\_{\text{target}}(\overrightarrow{\theta}) = \mathbb{E}_{(x, y) \sim P\_{\text{target}}} [\ell(f(x; \overrightarrow{\theta}), y)]$
+* **Meaning**: The True Risk on the target domain for parameter vector $\overrightarrow{\theta}$ equals the expected loss $\ell(f(x; \overrightarrow{\theta}), y)$ evaluated under the target distribution $P_{\text{target}}$.  Originating in **Statistical Learning Theory** and **Decision Theory**, True Risk (also called Expected Risk) represents the theoretical expected penalty of the model over the *entire infinite population* of the target domain.
+* **Empirical Risk vs. True Risk**: In practice, we compute *Empirical Risk* ($\mathcal{R}\_{\text{emp}}$) as the average loss over a finite sample dataset of size $N\_t$:
+  $$\mathcal{R}\_{\text{emp}}(\overrightarrow{\theta}) = \dfrac{1}{N_t} \sum\limits_{i=1}^{N_t} \ell(f(x_i; \overrightarrow{\theta}), y_i)$$
+  Because sample size $N_t$ is limited in low-resource target domains, empirical risk can appear low while True Risk $\mathcal{R}\_{\text{target}}$ remains high due to overfitting or domain shift.
+* **Connection to Information Theory**: When the loss function $\ell$ is chosen as categorical cross-entropy (negative log-likelihood), minimizing True Risk $\mathcal{R}\_{\text{target}}$ is mathematically equivalent to minimizing the KL divergence between the true target conditional label distribution $P\_{\text{target}}(y \mid x)$ and the model's predicted conditional distribution $P\_{\overrightarrow{\theta}}(y \mid x)$.
+
+
+#### 4. Why Formal Proofs Matter in Machine Learning Theory
+While human intuition clearly recognizes why bicycle balance aids motorcycle riding, neural networks do not operate on abstract concepts—they execute gradient descent over high-dimensional weight matrices ($\overrightarrow{\theta}$). Mathematical bounds are necessary to turn qualitative intuition into computable algorithms.
+
+In **Domain Adaptation Theory** (pioneered by Ben-David et al.), researchers formally proved that a model's True Risk on the target task is strictly bounded:
+
+$$\mathcal{R}_{\text{target}}(\overrightarrow{\theta}) \le \mathcal{R}_{\text{source}}(\overrightarrow{\theta}) + d_{\mathcal{H}\Delta\mathcal{H}}(P_{\text{target}}, P_{\text{source}}) + \lambda^*$$
+
+where $d_{\mathcal{H}\Delta\mathcal{H}}$ quantifies the discrepancy between distributions and $\lambda^*$ is the optimal joint error. This mathematical proof guarantees three crucial properties:
+1. **Low Domain Divergence**: When domain distance is small (Bicycle $\rightarrow$ Motorcycle), optimizing on source data guarantees low initial risk on the target domain.
+2. **High Domain Divergence**: When domain distance is large (Running $\rightarrow$ Motorcycle), low source error $\mathcal{R}\_{\text{source}}$ provides no theoretical guarantee of low target risk $\mathcal{R}\_{\text{target}}$, proving that general pre-training alone will fail without explicit adaptation.
+3. **Sample Size Guidance**: The mathematical bounds inform engineers exactly how many labeled target samples ($N_t$) are required to fine-tune a model of dimension $d$ without overfitting.
+
+
+#### 5. Risks of Unconstrained Adaptation: Negative Transfer and Catastrophic Forgetting
+
+##### A. Negative Transfer
+Just as a cyclist might instinctively squeeze the hand brakes too hard on a motorcycle and crash due to mismatched muscle memory, adapting a language model to a highly divergent or noisy target domain can lead to **Negative Transfer**. In this scenario, fine-tuning on mismatched target data yields worse performance than training a model from scratch.
+
+##### B. Catastrophic Forgetting
+When parameter vector $\overrightarrow{\theta}$ is updated aggressively on the target distribution $P_{\text{target}}$, the optimization process overwrites the foundational weight configurations that encoded general language understanding ($P_{\text{source}}$). The model loses its ability to perform general tasks, creating a tension between **domain specialization** and **knowledge retention**—a fundamental challenge mitigated through Domain Adaptation techniques (e.g., Continued Pre-training, Adapters) and formal anti-forgetting mechanisms (e.g., Elastic Weight Consolidation).
+
+
+#### 6. Summary Comparison: Source Domain vs. Target Domain
+
+| Dimension | General Pre-training Domain ($P_{\text{source}}$) | Target Application Domain ($P_{\text{target}}$) |
 | :--- | :--- | :--- |
+| **Physical Skill Analogy** | Riding a Bicycle (Foundational balance & navigation) | Riding a Motorcycle (Specialized speed & mechanical control) |
 | **Typical Data Sources** | Wikipedia, News, BookCorpus, Web Crawls | Electronic Health Records (EHR), Legal Contracts, Financial Reports |
 | **Vocabulary Distribution** | General English subwords, common parlance | Specialized terminology, chemical compounds, legal jargon |
 | **Data Availability** | Billions of tokens ($N_s \sim 10^9 - 10^{11}$) | Unlabeled text available ($10^6 - 10^8$), Labeled text scarce ($10^2 - 10^4$) |
-| **Primary Failure Mode** | High general capacity | Out-of-Vocabulary (OOV) fragmentation, Semantic Shift |
+| **Primary Failure Modes** | High general capacity, low domain specialization | Out-of-Vocabulary (OOV) fragmentation, Semantic Drift, Negative Transfer |
 
 ### 5.1.2 Linguistic Challenges: Vocabulary Shift and Semantic Drift
 Domain shift manifests primarily through two distinct linguistic challenges:
@@ -970,12 +1012,26 @@ Domain shift manifests primarily through two distinct linguistic challenges:
 1. **Vocabulary Shift (Out-of-Vocabulary and Subword Fragmentation)**:
    Pretrained tokenizers (such as BPE or WordPiece) construct their vocabulary $\mathcal{V}_{\text{pretrained}}$ based on word frequencies in general text. Specialized domain terms (e.g., medical terms like *"electroencephalogram"* or legal Latin phrases like *"habeas corpus"*) rarely appear in general corpora. Consequently, subword tokenizers excessively fragment these terms into tiny, meaningless subword units:
 
-   $$\text{"electroencephalogram"} \longrightarrow \text{["electro", "##en", "##ce", "##pha", "##lo", "##gram"]}$$
+   $$\text{"electroencephalogram"} \longrightarrow \text{["electro", "\\#\\#en", "\\#\\#ce", "\\#\\#pha", "\\#\\#lo", "\\#\\#gram"]}$$
 
    This over-fragmentation expands sequence lengths, dilutes contextual embeddings, and reduces model efficiency.
 
 2. **Semantic Drift (Domain-Specific Word Usage)**:
    Polysemous words undergo semantic shifts across domains. For instance, the token *"discharge"* in general text typically implies firing a weapon or releasing an obligation, whereas in the medical domain, it specifically refers to releasing a patient from a hospital. Pretrained embeddings initialized from general corpora assign initial representations biased toward general usage, requiring adaptation to align with domain-specific semantics.
+
+#### The Solution: Intermediate Domain Adaptation
+
+To bridge the gap between general pre-training ($\overrightarrow{\theta}\_{\text{source}}^*$) and downstream task fine-tuning without requiring massive labeled datasets, **Domain Adaptation** introduces an intermediate self-supervised learning phase using abundant, unlabeled target-domain text ($\mathcal{D}\_{\text{target}}^{\text{unlabeled}}$):
+
+* **Mitigating Vocabulary Shift (Vocabulary Alignment & Tokenizer Extension)**: 
+  Rather than forcing specialized domain terminology into arbitrary subword fragments, domain adaptation extends or realigns the tokenizer vocabulary $\mathcal{V}\_{\text{pretrained}}$ with domain-specific subword units. By initializing dedicated embedding vectors for frequent domain terms, the model prevents excessive subword splitting, reduces sequence length inflation, and preserves contextual representation quality.
+
+* **Resolving Semantic Drift (Representation Realignment via Raw Target Text)**: 
+  By executing self-supervised language modeling over raw target corpora $\mathcal{D}\_{\text{target}}^{\text{unlabeled}}$, the model updates its internal attention weights to re-align polysemous token representations toward their domain-specific meanings (e.g., adjusting *"discharge"* from general weapon/legal contexts to clinical patient release) prior to supervised task training.
+
+* **Formulating the Adaptation Bridge** ($\overrightarrow{\theta}\_{\text{source}}^* \longrightarrow \overrightarrow{\theta}\_{\text{adapted}}^*$ ):
+ 
+  This intermediate phase transforms the general parameter vector into a domain-adapted parameter state $\overrightarrow{\theta}\_{\text{adapted}}^*$. Consequently, when supervised fine-tuning begins on a small labeled target dataset ($N_t$), the model parameters are already positioned within the target distribution space $P\_{\text{target}}(x)$, significantly lowering target risk $\mathcal{R}\_{\text{target}}$ and accelerating convergence.
 
 ```mermaid
 flowchart TD
