@@ -1259,7 +1259,7 @@ where $\eta$ represents the learning rate. The extent of **Catastrophic Forgetti
 
 $$\Delta \mathcal{R}_{\text{source}} = \mathcal{R}_{\text{source}}(\overrightarrow{\theta}_{\text{target}}^*) - \mathcal{R}_{\text{source}}(\overrightarrow{\theta}_{\text{source}}^*) > 0$$
 
-Under unconstrained target fine-tuning, $\Delta \mathcal{R}_{\text{source}}$ grows significantly as parameter shift $\|\overrightarrow{\theta}_{\text{target}}^* - \overrightarrow{\theta}_{\text{source}}^*\|_2$ expands, causing severe error rate spikes whenever the fine-tuned model is re-evaluated on general language tasks.
+Under unconstrained target fine-tuning, $\Delta \mathcal{R}\_{\text{source}}$ grows significantly as parameter shift $\|\overrightarrow{\theta}\_{\text{target}}^* - \overrightarrow{\theta}\_{\text{source}}^*\|_2$ expands, causing severe error rate spikes whenever the fine-tuned model is re-evaluated on general language tasks.
 
 ### 6.1.3 Practical Impact: Single-Task Specialization vs. Multi-Task Generalization
 The practical severity of catastrophic forgetting depends heavily on the intended operational deployment of the model:
@@ -1269,7 +1269,7 @@ The practical severity of catastrophic forgetting depends heavily on the intende
 
 2. **When Catastrophic Forgetting is Critical (Multi-Domain and Continual AI)**:
    * **Multi-Domain Conversational Assistants**: User-facing systems must retain general conversational capabilities while simultaneously handling specialized domain queries (e.g., answering medical or legal questions without losing basic English grammar and common-sense reasoning).
-   * **Sequential Continual Learning**: When a model is adapted sequentially across multiple domains ($	ext{Domain A} \longrightarrow \text{Domain B} \longrightarrow \text{Domain C}$), catastrophic forgetting causes the model to forget Domain A while learning Domain B, and forget Domain B while learning Domain C.
+   * **Sequential Continual Learning**: When a model is adapted sequentially across multiple domains ($\text{Domain A} \longrightarrow \text{Domain B} \longrightarrow \text{Domain C}$), catastrophic forgetting causes the model to forget Domain A while learning Domain B, and forget Domain B while learning Domain C.
    * **Out-of-Domain Edge Cases in Target Inputs**: Target-domain documents frequently contain general vocabulary and syntactic structures. If general language representations are destroyed during fine-tuning, the model struggles to parse complex sentences or general context within target documents.
 
 ## 6.2 Mitigation Strategies for Catastrophic Forgetting
@@ -1296,9 +1296,9 @@ flowchart TD
 **Experience Replay** mitigates forgetting by maintaining an episodic memory buffer $\mathcal{D}_{\text{source}}^{\text{sample}}$ containing a representative sample of original general pre-training data.
 
 #### Optimization Mechanism
-During target task fine-tuning or domain adaptation, minibatches drawn from the target dataset $\mathcal{D}_{\text{target}}$ are periodically interleaved with minibatches sampled from the source episodic memory $\mathcal{D}_{\text{source}}^{\text{sample}}$. The model minimizes a composite loss function:
+During target task fine-tuning or domain adaptation, minibatches drawn from the target dataset $\mathcal{D}\_{\text{target}}$ are periodically interleaved with minibatches sampled from the source episodic memory $\mathcal{D}\_{\text{source}}^{\text{sample}}$. The model minimizes a composite loss function:
 
-$$\min\limits_{\overrightarrow{\theta}} \mathcal{L}_{\text{replay}}(\overrightarrow{\theta}) = \dfrac{1}{|\mathcal{D}_{\text{target}}|} \sum\limits_{(\overrightarrow{x}, y) \in \mathcal{D}_{\text{target}}} \ell_{\text{target}}(f(\overrightarrow{x}; \overrightarrow{\theta}), y) + \beta \cdot \dfrac{1}{|\mathcal{D}_{\text{source}}^{\text{sample}}|} \sum\limits_{(\overrightarrow{x}, y) \in \mathcal{D}_{\text{source}}^{\text{sample}}} \ell_{\text{source}}(f(\overrightarrow{x}; \overrightarrow{\theta}), y)$$
+$$\min\limits_{\overrightarrow{\theta}} \mathcal{L}\_{\text{replay}}(\overrightarrow{\theta}) = \dfrac{1}{|\mathcal{D}_{\text{target}}|} \sum\limits_{(\overrightarrow{x}, y) \in \mathcal{D}_{\text{target}}} \ell_{\text{target}}(f(\overrightarrow{x}; \overrightarrow{\theta}), y) + \beta \cdot \dfrac{1}{|\mathcal{D}_{\text{source}}^{\text{sample}}|} \sum\limits_{(\overrightarrow{x}, y) \in \mathcal{D}_{\text{source}}^{\text{sample}}} \ell_{\text{source}}(f(\overrightarrow{x}; \overrightarrow{\theta}), y)$$
 
 where $\beta > 0$ is a replay weighting hyperparameter. By repeatedly re-exposing the network to source data distributions, gradient updates on target tasks are constrained from moving into parameter regions that induce high source loss.
 
@@ -1327,23 +1327,23 @@ In physical terms, $F_i$ acts as an individual "spring constant" (stiffness) for
 * **High Fisher Value ($F_i \gg 0$)**: The parameter $\theta_i$ strongly influences predictions on general source tasks. A small deviation $(\theta_i - \theta_{\text{source}, i}^*)$ incurs a massive quadratic penalty $\dfrac{\lambda}{2} F_i (\Delta \theta_i)^2$, effectively freezing $\theta_i$ near its pre-trained value.
 * **Low Fisher Value ($F_i \approx 0$)**: The parameter $\theta_i$ is redundant or uninformative for source task predictions. The penalty term vanishes, allowing $\theta_i$ to move flexibly to minimize target loss $\mathcal{L}_{\text{target}}$.
 
-```math
-\mathcal{L}_{	ext{EWC}}(\overrightarrow{	heta}) = \mathcal{L}_{	ext{target}}(\overrightarrow{	heta}) + \sum\limits_{i} \dfrac{\lambda}{2} F_i \left( 	heta_i - 	heta_{	ext{source}, i}^* 
-ight)^2
-```
+$$
+\mathcal{L}_{	\text{EWC}}(\overrightarrow{	\theta}) = \mathcal{L}_{	\text{target}}(\overrightarrow{	\theta}) + \sum\limits_{i} \dfrac{\lambda}{2} F_i \left( 	\theta_i - 	\theta_{	\text{source}, i}^* 
+\right)^2
+$$
 
 ### 6.2.3 Parameter-Efficient Architectural Isolation (Adapters & Weight Freezing)
 Instead of applying soft loss penalties or replaying old data, **Architectural Isolation** structurally prevents catastrophic forgetting by completely freezing the general pre-trained parameter vector $\overrightarrow{\theta}_{\text{base}}$.
 
 #### Mechanism
-As introduced in Section 5.2.2, small, trainable bottleneck sub-networks (**Adapters**) are inserted inside each Transformer layer while setting $\overrightarrow{\theta}_{\text{base}}$ to read-only (`requires_grad = False`):
+As introduced in Section 5.2.2, small, trainable bottleneck sub-networks (**Adapters**) are inserted inside each Transformer layer while setting $\overrightarrow{\theta}\_{\text{base}}$ to read-only (`requires_grad = False`):
 
-$$\overrightarrow{h}_{\text{out}} = f_{\text{base}}(\overrightarrow{h}; \overrightarrow{\theta}_{\text{base}}^{\text{frozen}}) + g_{	ext{adapter}}(\overrightarrow{h}; \overrightarrow{\phi}_{\text{adapter}})$$
+$$\overrightarrow{h}_{\text{out}} = f_{\text{base}}(\overrightarrow{h}; \overrightarrow{\theta}_{\text{base}}^{\text{frozen}}) + g_{	\text{adapter}}(\overrightarrow{h}; \overrightarrow{\phi}\_{\text{adapter}})$$
 
-where $\overrightarrow{\phi}_{\text{adapter}} = \{\mathbf{W}_{\text{down}}, \mathbf{W}_{\text{up}}, \overrightarrow{b}_{\text{down}}, \overrightarrow{b}_{\text{up}}\}$ represents the small set of trainable adapter parameters ($< 1\%$ of total model parameters) [39].
+where $\overrightarrow{\phi}\_{\text{adapter}} = \{\mathbf{W}\_{\text{down}}, \mathbf{W}\_{\text{up}}, \overrightarrow{b}\_{\text{down}}, \overrightarrow{b}\_{\text{up}}\}$ represents the small set of trainable adapter parameters ($< 1\%$ of total model parameters).
 
 #### Mathematical Preservation Guarantee
-Because parameter updates satisfy $\Delta \overrightarrow{\theta}_{\text{base}} = \overrightarrow{0}$ during backpropagation, the general language representations stored in $\overrightarrow{\theta}_{\text{base}}$ are **100% mathematically preserved**. To revert the model to its exact initial general-domain state, one simply removes or bypasses the adapter layers ($g_{	ext{adapter}} \to 0$).
+Because parameter updates satisfy $\Delta \overrightarrow{\theta}\_{\text{base}} = \overrightarrow{0}$ during backpropagation, the general language representations stored in $\overrightarrow{\theta}\_{\text{base}}$ are **100% mathematically preserved**. To revert the model to its exact initial general-domain state, one simply removes or bypasses the adapter layers ($g_{	\text{adapter}} \to 0$).
 
 ### 6.2.4 Multitask Joint Fine-Tuning and Continual Learning
 **Multitask Joint Fine-Tuning** prevents forgetting by optimizing both the supervised target task objective and the self-supervised source language modeling objective simultaneously within a single unified training loop.
