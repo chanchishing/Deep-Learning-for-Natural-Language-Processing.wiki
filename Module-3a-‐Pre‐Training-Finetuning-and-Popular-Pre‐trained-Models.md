@@ -974,7 +974,7 @@ $$\begin{alignat*}{4}
 * **Connection to Information Theory**: When the loss function $\ell$ is chosen as categorical cross-entropy (negative log-likelihood), minimizing True Risk $\mathcal{R}\_{\text{target}}$ is mathematically equivalent to minimizing the KL divergence between the true target conditional label distribution $P\_{\text{target}}(y \mid x)$ and the model's predicted conditional distribution $P\_{\overrightarrow{\theta}}(y \mid x)$.
 
 
-#### 4. Why Formal Proofs Matter in Machine Learning Theory
+#### 4. Formal Proof in Machine Learning Theory
 While human intuition clearly recognizes why bicycle balance aids motorcycle riding, neural networks do not operate on abstract concepts—they execute gradient descent over high-dimensional weight matrices ($\overrightarrow{\theta}$). Mathematical bounds are necessary to turn qualitative intuition into computable algorithms.
 
 In **Domain Adaptation Theory** (pioneered by Ben-David et al.), researchers formally proved that a model's True Risk on the target task is strictly bounded:
@@ -1062,8 +1062,11 @@ flowchart LR
     end
 ```
 
-#### Optimization Mechanism
-During Phase 2, the pretrained parameter vector $\overrightarrow{\theta}_{\text{source}}^*$ is updated on an unlabeled corpus of target-domain text $\mathcal{D}_{\text{target}}^{\text{unlabeled}}$ using the original pretraining loss function (e.g., Autoregressive LM or Masked LM):
+#### Optimization Mechanism & Self-Supervised Adaptation
+
+During Phase 2, the model does not require labeled target data or human annotations. Instead, it leverages the **exact same self-supervised source pre-training task** (also known as the pretext objective, such as Autoregressive Causal Language Modeling for GPT or Masked Language Modeling for BERT) used during initial general pre-training. 
+
+Because self-supervised objectives generate their own supervisory signals directly from raw text—predicting masked or upcoming tokens without external human labels $y$—they can be executed seamlessly over an unlabeled target-domain corpus $\mathcal{D}\_{\text{target}}^{\text{unlabeled}}$. By continuing self-supervised optimization on domain-specific text, the pretrained parameter vector $\overrightarrow{\theta}\_{\text{source}}^*$ is adjusted to absorb specialized domain vocabulary, resolve subword over-fragmentation, and realign shifted semantic representations (domain-specific word usage) prior to downstream task fine-tuning:
 
 $$\min\limits_{\overrightarrow{\theta}} \mathcal{L}_{\text{DAPT}}(\overrightarrow{\theta}) = \min\limits_{\overrightarrow{\theta}} \dfrac{1}{|\mathcal{D}_{\text{target}}^{\text{unlabeled}}|} \sum\limits_{x \in \mathcal{D}_{\text{target}}^{\text{unlabeled}}} \ell_{\text{pretrain}}(x; \overrightarrow{\theta}) \quad \text{initialized at } \overrightarrow{\theta}^{(0)} = \overrightarrow{\theta}_{\text{source}}^*$$
 
@@ -1078,11 +1081,15 @@ While continued pretraining updates all model parameters $\overrightarrow{\theta
 Adapters freeze the entire pretrained base model parameter vector $\overrightarrow{\theta}_{\text{base}}$ and insert small, trainable bottleneck feed-forward layers inside each Transformer layer:
 
 $$\begin{alignat*}{4}
-&& \overrightarrow{h}_{\text{mid}} &= \text{ReLU}(\overrightarrow{h} \mathbf{W}_{\text{down}} + \overrightarrow{b}_{\text{down}}) && \text{Down-Projection to Bottleneck Dimension } d_{\text{mid}} \ll d_{\text{model}} \\
+&& \overrightarrow{h}\_{\text{mid}} &= \text{ReLU}(\overrightarrow{h} \mathbf{W}\_{\text{down}} + \overrightarrow{b}\_{\text{down}}) && \text{Down-Projection to Bottleneck Dimension } d\_{\text{mid}} \ll d_{\text{model}} \\
 && \overrightarrow{h}_{\text{adapter}} &= \overrightarrow{h}_{\text{mid}} \mathbf{W}_{\text{up}} + \overrightarrow{b}_{\text{up}} + \overrightarrow{h} && \text{Up-Projection with Residual Connection}
 \end{alignat*}$$
 
-where $\mathbf{W}_{\text{down}} \in \mathbb{R}^{d_{\text{model}} \times d_{\text{mid}}}$ and $\mathbf{W}_{\text{up}} \in \mathbb{R}^{d_{\text{mid}} \times d_{\text{model}}}$.
+where $\mathbf{W}\_{\text{down}} \in \mathbb{R}^{d\_{\text{model}} \times d\_{\text{mid}}}$
+
+and $\mathbf{W}\_{\text{up}} \in \mathbb{R}^{d\_{\text{mid}} \times d\_{\text{model}}}$.
+
+The following diagram follows the Houlsby et al. adapter architecture, which inserts 2 Domain Adapter Layers inside each individual Transformer layer block.  Placed immediately after the Multi-Head Self-Attention sub-layer (following its Add & LayerNorm) and immediately after the Feed-Forward Network (FFN) sub-layer (following its Add & LayerNorm).
 
 ```mermaid
 flowchart TD
@@ -1097,6 +1104,30 @@ flowchart TD
         Adapter2 --> Out_H["Output Representation"]
     end
 ```
+
+#### Training Mechanics and Parameter-Efficient Optimization
+
+Training adapter layers on top of a pre-trained base model follows a structured parameter-efficient training workflow:
+
+1. **Freezing Pre-trained Base Parameters ($\overrightarrow{\theta}_{\text{base}}$)**:
+   All original weights of the pre-trained Transformer backbone (Multi-Head Attention layers, Feed-Forward sub-networks, and LayerNorm parameters) are set to frozen (`requires_grad = False`). Freezing base weights guarantees that general linguistic capabilities acquired during initial pre-training are strictly preserved.
+
+2. **Near-Zero Weight Initialization**:
+   The trainable down-projection matrix $\mathbf{W}_{\text{down}}$ is randomly initialized, while the up-projection matrix $\mathbf{W}\_{\text{up}}$ is initialized to near-zero values. At epoch $0$, this initialization ensures that the adapter block behaves as a near-identity mapping ($f(\overrightarrow{h}) \approx \overrightarrow{h}$), leaving the base model's initial outputs unaffected before gradient updates begin.
+
+3. **Selective Gradient Backpropagation**:
+   During the backward pass, loss gradients $\dfrac{\partial \mathcal{L}}{\partial \overrightarrow{\theta}}$ pass through the frozen Transformer layers but are only calculated and stored for the adapter parameters ($\mathbf{W}\_{\text{down}}, \mathbf{W}\_{\text{up}}$ and bias vectors). Depending on the adaptation objective, optimization uses either:
+   * **Self-Supervised Loss**: Masked Language Modeling (MLM) or Causal LM over raw target domain text $\mathcal{D}_{\text{target}}^{\text{unlabeled}}$ for domain adaptation.
+   * **Supervised Task Loss**: Task-specific cross-entropy over labeled target data $\mathcal{D}_{\text{target}}$ for downstream fine-tuning.
+
+#### Architectural Requirements: Open-Weight Models vs. Black-Box APIs
+
+A critical practical constraint of adapter-based adaptation is its dependence on **open-weight or locally hosted pre-trained models**:
+
+* **Open-Weight / Open-Source Infrastructure (e.g., LLaMA, Mistral, BERT, GPT-2)**:
+  Adapter insertion requires low-level access to the model's PyTorch/TensorFlow computational graph. Engineers must be able to inspect intermediate hidden states $\overrightarrow{h}$, insert custom bottleneck layers between attention and feed-forward sub-modules, and explicitly control parameter gradient flags (`requires_grad`).
+* **Closed / Proprietary Black-Box APIs (e.g., OpenAI GPT-4, Anthropic Claude)**:
+  Proprietary models expose only high-level text generation endpoints. Because internal layer activations and backpropagation hooks are inaccessible, practitioners cannot insert custom adapter architectures into black-box API models. Adaptation for closed models is strictly restricted to prompt engineering, Retrieval-Augmented Generation (RAG), or vendor-hosted fine-tuning services.
 
 #### Advantages of Adapters
 1. **Parameter Efficiency**: Trainable adapter parameters typically constitute $< 1\%$ of the total model parameters, vastly reducing GPU memory overhead during domain training.
