@@ -1211,3 +1211,155 @@ Instead of selecting unlabeled samples randomly, an acquisition function $a(x)$ 
    $$a_{\text{margin}}(x) = -\left( p(y=\hat{y}_1 \mid x) - p(y=\hat{y}_2 \mid x) \right)$$
 
 By annotating only high-uncertainty instances, Active Learning drastically reduces the number of human-labeled samples required to achieve high target-domain accuracy.
+
+# 6. Catastrophic Forgetting
+
+## 6.1 The Plasticity-Stability Dilemma and Mechanics of Forgetting
+
+### 6.1.1 Definition and Conceptual Foundations
+In transfer learning and sequential neural network training, **Catastrophic Forgetting** (also termed *catastrophic interference*) refers to the abrupt degradation or complete destruction of previously acquired knowledge when a model is fine-tuned on a new target task $\mathcal{T}\_{\text{target}}$ or adapted to a specialized target domain distribution $P\_{\text{target}}(x)$.
+
+During general pre-training, a large language model (e.g., BERT, GPT-2) optimizes its parameter vector $\overrightarrow{\theta}$ over billions of tokens from general text corpora (such as Wikipedia or WebText). This phase endows the model with general linguistic syntax, contextual semantics, and broad factual world knowledge. However, when fine-tuning the model's parameters directly on a target dataset $\mathcal{D}\_{\text{target}}$, standard gradient descent updates all parameter weights to minimize target loss $\mathcal{L}\_{\text{target}}$. Because high-capacity neural networks use distributed parameter representations across shared hidden layers, unconstrained optimization on $\mathcal{D}\_{\text{target}}$ overwrites the specific parameter configurations responsible for general domain capabilities.
+
+This trade-off is governed by the **Plasticity-Stability Dilemma**, a fundamental principle in continual machine learning:
+
+* **Plasticity**: The capacity of a neural network to adapt its parameter vector $\overrightarrow{\theta}$ to learn new representations, patterns, and task objectives from target domain data $P\_{\text{target}}$.
+* **Stability**: The capacity of the neural network to retain previously acquired knowledge and maintain low risk $\mathcal{R}\_{\text{source}}$ on source domains $P\_{\text{source}}$ without experiencing performance degradation.
+
+```mermaid
+flowchart TD
+    subgraph DilemmaBlock ["The Plasticity-Stability Trade-Off in Model Fine-Tuning"]
+        direction TB
+        BaseModel["Pretrained Model State (\vec{\theta}_source*)"] --> GradientUpdate["Gradient Updates on Target Data D_target"]
+        
+        GradientUpdate --> HighPlasticity["High Plasticity Path: Unconstrained Fine-Tuning"]
+        HighPlasticity --> HighTargetAcc["High Target Task Accuracy"]
+        HighPlasticity --> SourceDegradation["Severe Source Knowledge Loss (Catastrophic Forgetting)"]
+        
+        GradientUpdate --> HighStability["High Stability Path: Heavy Freezing / Regularization"]
+        HighStability --> PreservedSource["Source Knowledge Retained"]
+        HighStability --> SuboptimalTarget["Suboptimal Target Task Adaptation"]
+    end
+```
+
+### 6.1.2 Mathematical Formulation: Parameter Shift and Risk Degradation
+To mathematically model catastrophic forgetting, consider a pre-trained model initialized at the optimal parameter vector for the source pre-training task $\mathcal{T}\_{\text{source}}$:
+
+$$\overrightarrow{\theta}\_{\text{source}}^* = \arg\min\limits_{\overrightarrow{\theta}} \mathcal{R}\_{\text{source}}(\overrightarrow{\theta})$$
+
+where the true source risk $\mathcal{R}\_{\text{source}}(\overrightarrow{\theta})$ is defined as the expected loss over the general source distribution $P\_{\text{source}}(\overrightarrow{x}, y)$:
+
+$$\mathcal{R}_{\text{source}}(\overrightarrow{\theta}) = \mathbb{E}_{(\overrightarrow{x}, y) \sim P_{\text{source}}} [\ell(f(\overrightarrow{x}; \overrightarrow{\theta}), y)]$$
+
+When the model is fine-tuned on target dataset $\mathcal{D}\_{\text{target}} = \\{(\overrightarrow{x}_i, y_i)\\}\_{i=1}^{N_t}$ over $T$ optimization iterations using gradient descent, the parameter vector shifts according to:
+
+$$\overrightarrow{\theta}_{\text{target}}^* = \overrightarrow{\theta}_{\text{source}}^* - \eta \sum\limits_{t=1}^T \nabla_{\overrightarrow{\theta}} \mathcal{L}_{\text{target}}(\overrightarrow{x}_t, y_t; \overrightarrow{\theta}^{(t-1)})$$
+
+where $\eta$ represents the learning rate. The extent of **Catastrophic Forgetting** is quantified by the non-negative increase in source risk (risk delta $\Delta \mathcal{R}\_{\text{source}}$) evaluated at the updated parameter state $\overrightarrow{\theta}_{\text{target}}^*$:
+
+$$\Delta \mathcal{R}_{\text{source}} = \mathcal{R}_{\text{source}}(\overrightarrow{\theta}_{\text{target}}^*) - \mathcal{R}_{\text{source}}(\overrightarrow{\theta}_{\text{source}}^*) > 0$$
+
+Under unconstrained target fine-tuning, $\Delta \mathcal{R}_{\text{source}}$ grows significantly as parameter shift $\|\overrightarrow{\theta}_{\text{target}}^* - \overrightarrow{\theta}_{\text{source}}^*\|_2$ expands, causing severe error rate spikes whenever the fine-tuned model is re-evaluated on general language tasks.
+
+### 6.1.3 Practical Impact: Single-Task Specialization vs. Multi-Task Generalization
+The practical severity of catastrophic forgetting depends heavily on the intended operational deployment of the model:
+
+1. **When Catastrophic Forgetting is Acceptable (Single-Task Specialization)**:
+   If a model is deployed exclusively as a single-purpose narrow tool (e.g., a clinical entity extraction pipeline in a private hospital server), performance degradation on general English tasks (such as creative writing or general news classification) is irrelevant. In this narrow setting, parameter updates are allowed to maximize target task accuracy regardless of source knowledge degradation.
+
+2. **When Catastrophic Forgetting is Critical (Multi-Domain and Continual AI)**:
+   * **Multi-Domain Conversational Assistants**: User-facing systems must retain general conversational capabilities while simultaneously handling specialized domain queries (e.g., answering medical or legal questions without losing basic English grammar and common-sense reasoning).
+   * **Sequential Continual Learning**: When a model is adapted sequentially across multiple domains ($	ext{Domain A} \longrightarrow \text{Domain B} \longrightarrow \text{Domain C}$), catastrophic forgetting causes the model to forget Domain A while learning Domain B, and forget Domain B while learning Domain C.
+   * **Out-of-Domain Edge Cases in Target Inputs**: Target-domain documents frequently contain general vocabulary and syntactic structures. If general language representations are destroyed during fine-tuning, the model struggles to parse complex sentences or general context within target documents.
+
+## 6.2 Mitigation Strategies for Catastrophic Forgetting
+
+To balance the Plasticity-Stability Dilemma, several architectural, algorithmic, and regularization strategies have been developed to mitigate or prevent catastrophic forgetting during fine-tuning and domain adaptation.
+
+```mermaid
+flowchart TD
+    subgraph MitigationTaxonomy ["Taxonomy of Mitigation Strategies for Catastrophic Forgetting"]
+        direction TB
+        CF_Problem["Catastrophic Forgetting Mitigation"] --> MemoryBased["Memory-Based Strategies"]
+        CF_Problem --> RegularizationBased["Regularization-Based Strategies"]
+        CF_Problem --> ArchitectureBased["Architectural Isolation Strategies"]
+        CF_Problem --> JointTrainingBased["Joint Optimization Strategies"]
+        
+        MemoryBased --> Replay["Experience Replay (Episodic Memory)"]
+        RegularizationBased --> EWC["Elastic Weight Consolidation (EWC)"]
+        ArchitectureBased --> Adapters["Adapters & Frozen Base Weights"]
+        JointTrainingBased --> Multitask["Multitask Continued Training"]
+    end
+```
+
+### 6.2.1 Experience Replay (Episodic Memory Buffer)
+**Experience Replay** mitigates forgetting by maintaining an episodic memory buffer $\mathcal{D}_{\text{source}}^{\text{sample}}$ containing a representative sample of original general pre-training data.
+
+#### Optimization Mechanism
+During target task fine-tuning or domain adaptation, minibatches drawn from the target dataset $\mathcal{D}_{\text{target}}$ are periodically interleaved with minibatches sampled from the source episodic memory $\mathcal{D}_{\text{source}}^{\text{sample}}$. The model minimizes a composite loss function:
+
+$$\min\limits_{\overrightarrow{\theta}} \mathcal{L}_{\text{replay}}(\overrightarrow{\theta}) = \dfrac{1}{|\mathcal{D}_{\text{target}}|} \sum\limits_{(\overrightarrow{x}, y) \in \mathcal{D}_{\text{target}}} \ell_{\text{target}}(f(\overrightarrow{x}; \overrightarrow{\theta}), y) + \beta \cdot \dfrac{1}{|\mathcal{D}_{\text{source}}^{\text{sample}}|} \sum\limits_{(\overrightarrow{x}, y) \in \mathcal{D}_{\text{source}}^{\text{sample}}} \ell_{\text{source}}(f(\overrightarrow{x}; \overrightarrow{\theta}), y)$$
+
+where $\beta > 0$ is a replay weighting hyperparameter. By repeatedly re-exposing the network to source data distributions, gradient updates on target tasks are constrained from moving into parameter regions that induce high source loss.
+
+#### Practical Considerations
+* **Strengths**: Highly effective at preserving empirical performance on general domain benchmarks.
+* **Limitations**: Requires storing raw source pre-training data, which may be prohibited by memory constraints, data privacy regulations, or intellectual property restrictions.
+
+### 6.2.2 Elastic Weight Consolidation (EWC) and Fisher Information Regularization
+**Elastic Weight Consolidation (EWC)** is a parameter-regularized continual learning method that penalizes changes to parameters critical for source task performance while allowing non-critical parameters to adapt freely to target tasks.
+
+#### Mathematical Formulation
+EWC modifies the target optimization objective by adding a quadratic parameter distance penalty weighted by the diagonal elements of the **Fisher Information Matrix** $\mathbf{F}$:
+
+$$\mathcal{L}_{\text{EWC}}(\overrightarrow{\theta}) = \mathcal{L}_{\text{target}}(\overrightarrow{\theta}) + \sum\limits_{i} \dfrac{\lambda}{2} F_i \left( \theta_i - \theta_{\text{source}, i}^* \right)^2$$
+
+where:
+* $\mathcal{L}_{\text{target}}(\overrightarrow{\theta})$ is the empirical loss on the target fine-tuning task.
+* $\theta_{\text{source}, i}^*$ is the value of the $i$-th parameter after initial general pre-training.
+* $\lambda > 0$ is a scalar hyperparameter balancing plasticity (target task learning) against stability (source knowledge retention).
+* $F_i$ is the $i$-th diagonal element of the Fisher Information Matrix $\mathbf{F}$, computed over the source data distribution $P_{\text{source}}$:
+
+$$F_i = \mathbb{E}_{(\overrightarrow{x}, y) \sim \mathcal{D}_{\text{source}}} \left[ \left( \dfrac{\partial}{\partial \theta_i} \log p(y \mid \overrightarrow{x}; \overrightarrow{\theta}_{\text{source}}^*) \right)^2 \right]$$
+
+#### Computer Science Intuition: Parameter Stiffness
+In physical terms, $F_i$ acts as an individual "spring constant" (stiffness) for parameter $\theta_i$:
+* **High Fisher Value ($F_i \gg 0$)**: The parameter $\theta_i$ strongly influences predictions on general source tasks. A small deviation $(\theta_i - \theta_{\text{source}, i}^*)$ incurs a massive quadratic penalty $\dfrac{\lambda}{2} F_i (\Delta \theta_i)^2$, effectively freezing $\theta_i$ near its pre-trained value.
+* **Low Fisher Value ($F_i \approx 0$)**: The parameter $\theta_i$ is redundant or uninformative for source task predictions. The penalty term vanishes, allowing $\theta_i$ to move flexibly to minimize target loss $\mathcal{L}_{\text{target}}$.
+
+```math
+\mathcal{L}_{	ext{EWC}}(\overrightarrow{	heta}) = \mathcal{L}_{	ext{target}}(\overrightarrow{	heta}) + \sum\limits_{i} \dfrac{\lambda}{2} F_i \left( 	heta_i - 	heta_{	ext{source}, i}^* 
+ight)^2
+```
+
+### 6.2.3 Parameter-Efficient Architectural Isolation (Adapters & Weight Freezing)
+Instead of applying soft loss penalties or replaying old data, **Architectural Isolation** structurally prevents catastrophic forgetting by completely freezing the general pre-trained parameter vector $\overrightarrow{\theta}_{\text{base}}$.
+
+#### Mechanism
+As introduced in Section 5.2.2, small, trainable bottleneck sub-networks (**Adapters**) are inserted inside each Transformer layer while setting $\overrightarrow{\theta}_{\text{base}}$ to read-only (`requires_grad = False`):
+
+$$\overrightarrow{h}_{\text{out}} = f_{\text{base}}(\overrightarrow{h}; \overrightarrow{\theta}_{\text{base}}^{\text{frozen}}) + g_{	ext{adapter}}(\overrightarrow{h}; \overrightarrow{\phi}_{\text{adapter}})$$
+
+where $\overrightarrow{\phi}_{\text{adapter}} = \{\mathbf{W}_{\text{down}}, \mathbf{W}_{\text{up}}, \overrightarrow{b}_{\text{down}}, \overrightarrow{b}_{\text{up}}\}$ represents the small set of trainable adapter parameters ($< 1\%$ of total model parameters) [39].
+
+#### Mathematical Preservation Guarantee
+Because parameter updates satisfy $\Delta \overrightarrow{\theta}_{\text{base}} = \overrightarrow{0}$ during backpropagation, the general language representations stored in $\overrightarrow{\theta}_{\text{base}}$ are **100% mathematically preserved**. To revert the model to its exact initial general-domain state, one simply removes or bypasses the adapter layers ($g_{	ext{adapter}} \to 0$).
+
+### 6.2.4 Multitask Joint Fine-Tuning and Continual Learning
+**Multitask Joint Fine-Tuning** prevents forgetting by optimizing both the supervised target task objective and the self-supervised source language modeling objective simultaneously within a single unified training loop.
+
+#### Joint Optimization Formulation
+$$\mathcal{L}_{\text{multitask}}(\overrightarrow{\theta}) = \mathcal{L}_{\text{target}}(\mathcal{D}_{\text{target}}^{\text{labeled}}; \overrightarrow{\theta}) + \alpha \mathcal{L}_{\text{LM}}(\mathcal{D}_{\text{source/domain}}^{\text{unlabeled}}; \overrightarrow{\theta})$$
+
+where $\alpha > 0$ balances task adaptation with source language modeling reinforcement. Continuously streaming general text minibatches during target fine-tuning forces the gradient vector $\nabla_{\overrightarrow{\theta}} \mathcal{L}_{\text{multitask}}$ to maintain parameter states that satisfy both general language comprehension and downstream task execution.
+
+## 6.3 Comparative Taxonomy of Mitigation Techniques
+
+The table below summarizes and compares the key trade-offs across all primary catastrophic forgetting mitigation strategies:
+
+| Mitigation Strategy | Underlying Mechanism | Parameter Overhead | Data Overhead | Memory & Compute Overhead | Source Knowledge Preservation Guarantee |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Experience Replay** | Interleave sampled source data during target training | $0\%$ | High (Requires storing source buffer $\mathcal{D}_{\text{source}}^{\text{sample}}$) | Moderate (Increased batch processing) | Empirical (High retention) |
+| **Elastic Weight Consolidation (EWC)** | Quadratic penalty weighted by Fisher Information $F_i$ | $0\%$ | Low (Requires $F_i$ estimation pass) | Low (Store scalar $F_i$ per weight) | Soft Regularization (Approximate) |
+| **Parameter-Efficient Adapters** | Freeze base parameters $\overrightarrow{\theta}_{\text{base}}$, train small modules $\overrightarrow{\phi}$ | $< 1\%$ | Zero | Extremely Low ($\sim \text{few MBs}$ per domain) | **100% Exact Preservation** |
+| **Multitask Joint Training** | Simultaneous optimization on task loss + language modeling loss | $0\%$ | Moderate (Requires streaming general text) | Moderate | Soft Regularization (Empirical) |
