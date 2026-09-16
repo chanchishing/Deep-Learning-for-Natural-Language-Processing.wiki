@@ -10,6 +10,7 @@ In standard supervised learning, optimizing a parameter vector $\overrightarrow{
 
 $$\min\limits_{\overrightarrow{\theta}} \mathcal{L}(\overrightarrow{\theta}) = \min\limits_{\overrightarrow{\theta}} \dfrac{1}{N} \sum\limits_{i=1}^N \ell(f(\overrightarrow{x}_i; \overrightarrow{\theta}), y_i)$$
 
+
 where $f(\overrightarrow{x}_i; \overrightarrow{\theta})$ represents the neural network mapping function and $\ell(\cdot)$ denotes the task-specific loss (e.g., categorical cross-entropy).
 
 When the dataset size $N$ is small, deep neural networks suffer from severe overfitting because high parameter capacity enables memorization of training samples rather than learning generalizable linguistic rules. 
@@ -1078,7 +1079,7 @@ $$\min\limits_{\overrightarrow{\theta}} \mathcal{L}_{\text{DAPT}}(\overrightarro
 While continued pretraining updates all model parameters $\overrightarrow{\theta}$, fine-tuning and storing full model copies for every distinct domain becomes computationally prohibitive. **Adapters** offer a lightweight, parameter-efficient alternative.
 
 #### Architectural Design
-Adapters freeze the entire pretrained base model parameter vector $\overrightarrow{\theta}_{\text{base}}$ and insert small, trainable bottleneck feed-forward layers inside each Transformer layer:
+Adapters freeze the entire pretrained base model parameter vector $\overrightarrow{\theta}_{\text{base}}$ and insert small, trainable bottleneck feed-forward layers inside each 5.3Transformer layer:
 
 $$\begin{alignat*}{4}
 && \overrightarrow{h}\_{\text{mid}} &= \text{ReLU}(\overrightarrow{h} \mathbf{W}\_{\text{down}} + \overrightarrow{b}\_{\text{down}}) && \text{Down-Projection to Bottleneck Dimension } d\_{\text{mid}} \ll d_{\text{model}} \\
@@ -1150,14 +1151,14 @@ To resolve subword over-fragmentation caused by vocabulary shift, **Vocabulary A
 Instead of executing domain adaptation and task fine-tuning sequentially, **Multitask Fine-Tuning** optimizes both objectives simultaneously during target training.
 
 #### Objective Function Formulation
-The model minimizes a joint objective combining the supervised target task loss $\mathcal{L}_{\text{task}}$ and the self-supervised domain language modeling loss $\mathcal{L}_{\text{domain\_LM}}$ computed over raw target-domain text:
+The model minimizes a joint objective combining the supervised target task loss $\mathcal{L}\_{\text{task}}$ and the self-supervised domain language modeling loss $\mathcal{L}\_{\text{domain LM}}$ computed over raw target-domain text:
 
-$$\mathcal{L}_{\text{multitask}}(\overrightarrow{\theta}) = \mathcal{L}_{\text{task}}(\mathcal{D}_{\text{target}}^{\text{labeled}}; \overrightarrow{\theta}) + \alpha \mathcal{L}_{\text{domain\_LM}}(\mathcal{D}_{\text{target}}^{\text{unlabeled}}; \overrightarrow{\theta})$$
+$$\mathcal{L}\_{\text{multitask}}(\overrightarrow{\theta}) = \mathcal{L}\_{\text{task}}(\mathcal{D}_{\text{target}}^{\text{labeled}}; \overrightarrow{\theta}) + \alpha \mathcal{L}\_{\text{domain LM}}(\mathcal{D}\_{\text{target}}^{\text{unlabeled}}; \overrightarrow{\theta})$$
 
-where $\alpha > 0$ is a scalar hyperparameter balancing task specialization against domain representation learning. By constantly reinforcing in-domain language modeling, multitask fine-tuning prevents the parameter vector $\overrightarrow{\theta}$ from over-adapting to small labeled target samples.
+where $\alpha > 0$ is a scalar hyperparameter balancing task specialization against domain representation learning. Crucially, the domain language modeling loss $\mathcal{L}\_{\text{domain LM}}(\mathcal{D}\_{\text{target}}^{\text{unlabeled}}; \overrightarrow{\theta})$ can be computed across all model parameters (Section 5.2.1 a DAPT) or the Loss of a Parameter-Efficient Adapters (Parameter-Efficient Adapter in Section 5.2.2). By constantly reinforcing in-domain language modeling, multitask fine-tuning prevents the parameter vector $\overrightarrow{\theta}$ from over-adapting to small labeled target samples.
 
 ### 5.3.2 Self-Training via Pseudo-Labeling
-When unlabeled text in the target domain $\mathcal{D}_{\text{target}}^{\text{unlabeled}}$ is abundant but labeled samples $\mathcal{D}_{\text{target}}^{\text{labeled}}$ are extremely scarce, **Self-Training** leverages model predictions to expand the training set.
+When unlabeled text in the target domain $\mathcal{D}\_{\text{target}}^{\text{unlabeled}}$ is abundant but labeled samples $\mathcal{D}\_{\text{target}}^{\text{labeled}}$ are extremely scarce, **Self-Training** leverages model predictions to expand the training set.
 
 ```mermaid
 flowchart TD
@@ -1177,9 +1178,9 @@ flowchart TD
 2. **Pseudo-Label Generation**: Evaluate $f(x; \overrightarrow{\theta}^{(0)})$ on unlabeled target samples $x_i \in \mathcal{D}_{\text{target}}^{\text{unlabeled}}$ to obtain predicted probability distributions $p(y \mid x_i)$.
 3. **High-Confidence Filtering**: Select instances where the maximum class probability exceeds a confidence threshold $\tau$ (e.g., $\tau = 0.90$):
 
-   $$\mathcal{D}_{\text{pseudo}} = \left\{ (x_i, \hat{y}_i) \;\middle|\; \hat{y}_i = \arg\max\limits_y p(y \mid x_i), \; \max\limits_y p(y \mid x_i) \ge \tau \right\}$$
+   $$\mathcal{D}\_{\text{pseudo}} = \left\\{ (x_i, \hat{y}_i) \;\middle|\; \hat{y}_i = \arg\max\limits_y p(y \mid x_i), \; \max\limits_y p(y \mid x_i) \ge \tau \right\\}$$
 
-4. **Iterative Retraining**: Augment the labeled training dataset $\mathcal{D}_{\text{target}}^{\text{labeled}} \leftarrow \mathcal{D}_{\text{target}}^{\text{labeled}} \cup \mathcal{D}_{\text{pseudo}}$ and retrain the model.
+4. **Iterative Retraining**: Augment the labeled training dataset $\mathcal{D}\_{\text{target}}^{\text{labeled}} \leftarrow \mathcal{D}\_{\text{target}}^{\text{labeled}} \cup \mathcal{D}\_{\text{pseudo}}$ and retrain the model.
 
 *Caveat*: Self-training relies on model calibration. If high-confidence predictions contain systematic errors, pseudo-labeling reinforces model biases and causes error accumulation.
 
