@@ -144,17 +144,22 @@ Fully Adaptive Feature Sharing (Lu et al., 2016) dynamically builds a branched m
 * **Dynamic Branching**: At each layer, the algorithm evaluates task relationships and dynamically decides whether tasks should share feature representations or branch into separate task-specific channels.
 * **Task Grouping & Complexity Control**: Unrelated tasks that exhibit negative transfer are assigned to independent branches to prevent mutual interference, while a complexity regularization term penalizes unnecessary model growth.
 
+
 #### 2.3.2 Cross-Stitch Networks (Misra et al., 2016)
 Cross-Stitch Networks (Misra et al., 2016) connect separate task networks using learnable linear combination units ("cross-stitch units") at each layer:
 
 Given hidden representation vectors $\overrightarrow{h}_A^{(l)}$ and $\overrightarrow{h}_B^{(l)}$ from layer $l$ of Task A and Task B networks, the cross-stitch unit computes blended feature inputs $\overrightarrow{\tilde{h}}_A^{(l)}$ and $\overrightarrow{\tilde{h}}_B^{(l)}$ for layer $l+1$:
 
-$$\begin{alignat*}{4}
+$$
+\begin{alignat*}{4}
 && \overrightarrow{\tilde{h}}_A^{(l)} &= \alpha_{AA} \cdot \overrightarrow{h}_A^{(l)} + \alpha_{BA} \cdot \overrightarrow{h}_B^{(l)} && \text{Linear feature blending for Task A} \\
 && \overrightarrow{\tilde{h}}_B^{(l)} &= \alpha_{AB} \cdot \overrightarrow{h}_A^{(l)} + \alpha_{BB} \cdot \overrightarrow{h}_B^{(l)} && \text{Linear feature blending for Task B} \\
-\end{alignat*}$$
+\end{alignat*}
+$$
 
-The combination weights $\alpha_{ij}$ are parameters learned end-to-end via backpropagation. If $\alpha_{BA} \to 0$ and $\alpha_{AB} \to 0$, the network automatically decouples the tasks; if $\alpha_{BA} \approx \alpha_{AA}$, the network operates equivalent to hard parameter sharing.
+The combination weights $\alpha_{ij}$ are parameters learned end-to-end via backpropagation:
+* **Task Decoupling**: If $\alpha_{BA} \to 0$ and $\alpha_{AB} \to 0$, cross-task information flow is severed and the model automatically decouples into two independent single-task networks.
+* **Hard Parameter Sharing Equivalent**: If $\alpha_{BA} \approx \alpha_{AA}$ and $\alpha_{AB} \approx \alpha_{BB}$, both tasks receive identical combined feature representations ($\overrightarrow{\tilde{h}}_A^{(l)} = \overrightarrow{\tilde{h}}_B^{(l)}$), operating equivalent to a shared backbone with hard parameter sharing.
 
 #### 2.3.3 Sluice Networks (Ruder et al., 2017)
 Sluice Networks (Ruder et al., 2017) generalize cross-stitch networks by extending automated learning to multiple architectural dimensions:
