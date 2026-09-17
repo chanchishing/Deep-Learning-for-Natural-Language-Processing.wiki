@@ -427,6 +427,26 @@ where mixing ratio $\lambda \in [0, 1]$ is sampled randomly from a Beta distribu
 
 Mixup forces the model to learn smooth linear interpolation boundaries between classes, regularizing representation space and improving robustness to adversarial perturbations.
 
+#### 5.4.2 Text-Level Word and Phrase Interpolation (Lecture Method)
+In addition to embedding space interpolation, text-level interpolation creates synthetic examples by directly swapping and combining words, phrases, or sub-sentence structures from two or more existing sentences.
+
+##### Method Mechanics and Lecture Example
+Given two real input sentences containing distinct subjects, verbs, objects, and locations, the method extracts corresponding phrases and recombines them into hybrid training sentences:
+
+* **Original Sentence 1**: *"she picks the rug up in Fresno"*
+* **Original Sentence 2**: *"he puts the cup down in Tempe"*
+
+By interpolating phrases across these two inputs, the model generates multiple synthetic training variations:
+* *"she **puts** the **rug** **down** in Fresno"*
+* *"he **picks** the **cup** **up** in Tempe"*
+* *"she picks the cup up in **Tempe**"*
+
+##### Key Characteristics
+* **Direct Surface-Level Operation**: Operates on raw text tokens without requiring latent embedding space calculations or model feature extractions.
+* **Combinatorial Diversity**: Dramatically expands sentence pattern combinations, helping the network learn decoupled representations for actions, objects, and location entities in low-resource settings.
+* **Lack of Syntactic and Semantic Constraints**: Because swapping operates purely on surface tokens without grammar rules or world knowledge, it can easily generate ungrammatical or semantically nonsensical sentences (e.g., subject-verb disagreement or implausible combinations like *"A cat bark at a tree"*), introducing noise that can degrade performance if not properly constrained or formatted as an auxiliary task.
+
+
 ### 5.5 Integration with Multitask Training and Debiasing
 
 #### 5.5.1 Formulating Synthetic Data as an Auxiliary Task
