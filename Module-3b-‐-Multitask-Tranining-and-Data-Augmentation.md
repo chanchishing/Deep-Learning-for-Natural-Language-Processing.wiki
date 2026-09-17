@@ -338,3 +338,116 @@ Bingel & Søgaard (2017) conducted a systematic pairwise empirical study across 
 * **Target Loss Plateauing**: Multitask gains are maximized when the target task loss curve plateaus early in single-task training, whereas the selected auxiliary task loss continues to decrease steadily throughout training iterations.
 * **Vocabulary Overlap**: Higher proportion of shared lexical vocabulary tokens between target and auxiliary datasets correlates strongly with positive transfer.
 * **High-Benefit Auxiliary Targets**: Tasks such as **Hyperlink Prediction** and **Multi-Word Expression (MWE) Detection** consistently serve as effective auxiliary tasks across diverse target NLP problems.
+
+## 5. Data Augmentation Techniques for Natural Language Processing
+
+### 5.1 Core Concepts and Objectives
+
+Data augmentation in Natural Language Processing (NLP) refers to strategies used to generate artificial, synthetic training instances to expand the size and diversity of a training dataset. While Multitask Training (MTL) and Pre-training rely on acquiring existing external datasets for auxiliary or source tasks, Data Augmentation creates new synthetic variations directly from the original target dataset.
+
+#### 5.1.1 Synthetic Data Generation vs. Pre-training / MTL
+Though Pre-training, Multitask Learning, and Data Augmentation all share the common objective of improving generalization in low-resource settings, they differ fundamentally in data provenance:
+
+* **Pre-training & Multitask Learning**: Utilize existing, real-world external datasets belonging to distinct source or auxiliary tasks.
+* **Data Augmentation**: Generates brand-new synthetic examples $D_{\text{syn}}$ derived directly from original target training examples $D_{\text{real}}$.
+
+Because synthetic data is artificially generated, it is often noisier or of slightly lower linguistic quality than real human-annotated text. However, when used judiciously, synthetic instances introduce beneficial variance that prevents model overfitting.
+
+#### 5.1.2 Primary Applications: Data Sparsity, Class Imbalance, and Bias Mitigation
+Data augmentation serves three main operational purposes in deep learning pipelines:
+
+1. **Low-Resource Data Sparsity**: Mitigating severe data shortages in low-resource languages, specialized technical domains, or niche NLP tasks where human annotation is prohibitively expensive.
+2. **Class Imbalance Correction**: Overcoming skewed label distributions by specifically generating synthetic instances for minority or underrepresented classes.
+3. **Bias Mitigation**: Generating counterfactual training instances to reduce gender, racial, or demographic biases present in training corpora.
+
+### 5.2 Rule-Based Text Manipulation Methods (Easy Data Augmentation - EDA)
+
+Rule-based text manipulation methods modify surface token sequences directly without requiring trained neural models. Easy Data Augmentation (EDA; Wei & Zou, 2019) defines four basic lexical operations for sentence classification.
+
+Given an input sentence of length $N$ tokens:
+
+1. **Synonym Replacement (SR)**: Randomly select $n$ non-stop words from the sentence and replace each with a randomly chosen synonym from a lexical database (such as WordNet).
+2. **Random Insertion (RI)**: Select a random non-stop word in the sentence, locate one of its random synonyms, and insert that synonym into a randomly chosen position in the sentence. Repeat this procedure $n$ times.
+3. **Random Swap (RS)**: Randomly choose two token positions in the sentence and swap their locations. Repeat this operation $n$ times.
+4. **Random Deletion (RD)**: Iterate through each word in the sentence and randomly delete it with an independent probability $p$.
+
+##### Empirical Case Study and Illustrative Examples (Wei & Zou, 2019)
+Wei & Zou (2019) demonstrated that applying EDA operations allowed models trained on only $50\%$ of the original training data to match the performance of models trained on $100\%$ of full, unaugmented datasets.
+
+| EDA Operation | Example Text | Modifications Made |
+| :--- | :--- | :--- |
+| **Original Sentence** | *"a sad superior human comedy played out on the back roads of life"* | Baseline sentence |
+| **Synonym Replacement (SR)** | *"a **lamentable** superior human comedy played out on the **backward** road of life"* | *"sad"* $\to$ *"lamentable"*, *"back"* $\to$ *"backward"* |
+| **Random Insertion (RI)** | *"a sad superior human comedy played out on **funniness**, the back roads of life"* | Synonym *"funniness"* inserted at random index |
+| **Random Swap (RS)** | *"a sad superior human comedy played out on **roads** **back** the of life"* | Swapped positions of *"back"* and *"roads"* |
+| **Random Deletion (RD)** | *"a sad superior human out on the roads of life"* | Deleted tokens *"comedy"*, *"played"*, *"back"* |
+
+### 5.3 Model-Based Augmentation Approaches
+
+Model-based augmentation approaches utilize neural networks to generate fluent, contextually plausible synthetic text paraphrases.
+
+#### 5.3.1 Back-Translation for Sequence Paraphrasing
+Back-translation utilizes Machine Translation (MT) models to rephrase text while preserving core semantics:
+
+1. A target instance sequence $\overrightarrow{x}$ in language $L_1$ with class label $y$ is translated into an intermediate pivot language $L_2$ using a forward MT model:
+
+$$\overrightarrow{x}_{L_2} = \text{MT}_{L_1 \to L_2}(\overrightarrow{x})$$
+
+2. The intermediate sequence $\overrightarrow{x}_{L_2}$ is translated back into the original language $L_1$ using a backward MT model:
+
+$$\overrightarrow{x}' = \text{MT}_{L_2 \to L_1}(\overrightarrow{x}_{L_2})$$
+
+3. The augmented pair $(\overrightarrow{x}', y)$ is added to the synthetic dataset $D_{\text{syn}}$.
+
+#### Application Suitability
+* **Sequence Classification & Seq2Seq Tasks**: Well-suited because sentence-level semantic labels $y$ remain invariant under translation.
+* **Token-Level Sequence Tagging (POS / NER)**: Less suitable because translating across languages alters token lengths, word order, and alignments, breaking token-level tag correspondences.
+
+#### 5.3.2 Masked LMs and Generative LLMs for Synthetic Text Generation
+* **Masked Language Models (MLMs)**: Tokens or continuous token spans in input text are masked out and filled using pre-trained MLMs (e.g., BERT or RoBERTa), producing contextually valid lexical replacements.
+* **Generative Large Language Models (LLMs)**: Pre-trained generative models are prompted with specific target labels or attribute instructions (e.g., *"Generate a positive product review about wireless earbuds"*), utilizing acquired world knowledge to produce synthetic training sets.
+
+### 5.4 Interpolation Techniques
+
+Interpolation techniques synthesize new training instances by blending input representations and target labels from multiple real training examples.
+
+#### 5.4.1 Embedding Space and Hidden Layer Mixup
+Mixup constructs synthetic examples by computing convex combinations of pairs of training instances $(\overrightarrow{x}_i, \overrightarrow{y}_i)$ and $(\overrightarrow{x}_j, \overrightarrow{y}_j)$:
+
+Given hidden representation vectors $\overrightarrow{h}_i$ and $\overrightarrow{h}_j$ at input embedding or intermediate layer $l$, and target label vectors $\overrightarrow{y}_i$ and $\overrightarrow{y}_j$, Mixup computes:
+
+$$
+\begin{alignat*}{4}
+&& \overrightarrow{h}_{\text{mix}} &= \lambda \cdot \overrightarrow{h}_i + (1 - \lambda) \cdot \overrightarrow{h}_j && \text{Convex combination of feature hidden vectors} \\
+&& \overrightarrow{y}_{\text{mix}} &= \lambda \cdot \overrightarrow{y}_i + (1 - \lambda) \cdot \overrightarrow{y}_j && \text{Convex combination of target label vectors} \\
+\end{alignat*}
+$$
+
+where mixing ratio $\lambda \in [0, 1]$ is sampled randomly from a Beta distribution $\text{Beta}(\alpha, \alpha)$ controlled by hyperparameter $\alpha$.
+
+Mixup forces the model to learn smooth linear interpolation boundaries between classes, regularizing representation space and improving robustness to adversarial perturbations.
+
+### 5.5 Integration with Multitask Training and Debiasing
+
+#### 5.5.1 Formulating Synthetic Data as an Auxiliary Task
+When synthetic data contains low-quality or noisy labels, pooling it directly with clean real data can degrade model performance. 
+
+To prevent model confusion, synthetic data can be integrated within a **Multitask Training framework**:
+* **Real Data**: Designated as Main Task A.
+* **Synthetic Data**: Designated as Auxiliary Task B.
+* **Implementation**: Task indicator tokens (such as `<Real>` and `<Synthetic>`) or dedicated task output heads allow shared layers to extract general representations from synthetic instances while enabling the model to distinguish clean ground-truth targets from noisy synthetic targets.
+
+#### 5.5.2 Counterfactual Debiasing and Morphological Handling
+Data augmentation is a prominent strategy for mitigating social biases (e.g., gender stereotypes):
+* **Counterfactual Augmentation**: Swapping demographic attributes (e.g., converting *"he is a doctor"* to *"she is a doctor"*) creates balanced training corpora.
+* **Morphological Agreement in Non-English Languages**: In morphologically rich languages (e.g., Spanish, German, or Slavic languages), simple pronoun or noun swaps break grammatical case, gender, and number agreement across surrounding adjectives and verbs. Morphological-aware augmentation algorithms (e.g., Schmider et al., 2019) parse inflectional structures to ensure syntactically correct counterfactual sentences.
+
+### 5.6 Practical Evaluation Rules and Pitfalls
+
+#### 5.6.1 Validation Set Integrity, Combined Operations, and Noise Limits
+When deploying data augmentation in NLP pipelines, several practical constraints must be enforced:
+
+1. **Validation / Test Set Integrity**: Synthetic data must **never** be included in development or evaluation sets ($D_{\text{val}}, D_{\text{test}}$). Evaluation must strictly measure performance on clean, real-world data.
+2. **Combining Augmentation Strategies**: Multiple augmentation methods (e.g., combining EDA with Back-Translation and Mixup) can be chained together.
+3. **Noise Thresholds**: Generating excessive volumes of synthetic data introduces cumulative noise and semantic drift, which can degrade overall model performance.
+4. **Interaction with Pre-training**: When fine-tuning large pre-trained models (e.g., BERT), the performance gains from data augmentation are often smaller compared to training models from scratch, as pre-trained weights already encode strong linguistic priors.
