@@ -80,3 +80,84 @@ Pre-training, fine-tuning, and multitask learning are highly complementary and c
 
 * **Multitask Pre-training**: Pre-training a backbone model on multiple self-supervised or supervised objectives simultaneously. For instance, BERT undergoes multitask pre-training using two objectives: Masked Language Modeling (MLM) and Next Sentence Prediction (NSP).
 * **Multitask Fine-tuning**: Fine-tuning a pre-trained backbone model on multiple target downstream tasks at the same time. This prevents the pre-trained weights from catastrophically forgetting general knowledge or overfitting when fine-tuning on a small single downstream task dataset.
+
+## 2. Parameter Sharing Architectures for Multitask Training
+
+When designing a Multitask Training (MTL) system in NLP, the primary architectural decision is determining how model parameters are shared across tasks. Shared parameters learn representations from all constituent tasks, whereas task-specific parameters learn strictly from their respective datasets. Selecting an appropriate parameter sharing strategy determines how effectively knowledge is transferred across tasks while mitigating task interference.
+
+### 2.1 Hard Parameter Sharing
+Hard parameter sharing is the most widely used approach in multitask deep learning. In this setup, a fixed set of hidden layers is shared directly across all tasks, while task-specific parameters are restricted to higher output layers or dedicated heads.
+
+Hard parameter sharing acts as a strong regularizer: because the shared parameters must process training instances from multiple tasks, the effective volume and diversity of training data observed by these parameters increase, significantly reducing the risk of overfitting on any single task.
+
+#### 2.1.1 Shared Backbones with Task-Specific Output Heads
+The standard implementation of hard parameter sharing consists of a shared encoder backbone followed by independent task-specific output heads:
+
+* **Shared Backbone Layers**: Lower and middle layers (such as Transformer encoder blocks or BiLSTM layers) process input features $\overrightarrow{x}$ to generate a unified shared representation vector $\overrightarrow{h}$:
+
+$$\overrightarrow{h} = f_{\theta}(\overrightarrow{x})$$
+
+where $\theta$ represents the set of shared backbone parameters trained on data from all tasks.
+
+* **Task-Specific Heads**: Dedicated linear projection layers or shallow feedforward networks map the shared representation $\overrightarrow{h}$ to task-specific prediction vectors:
+
+$$\overrightarrow{y}_A = g_{\phi_A}(\overrightarrow{h}), \quad \overrightarrow{y}_B = g_{\phi_B}(\overrightarrow{h}), \quad \overrightarrow{y}_C = g_{\phi_C}(\overrightarrow{h})$$
+
+where $\phi_A, \phi_B, \phi_C$ denote parameter sets updated exclusively by gradients backpropagated from Task A, Task B, and Task C respectively.
+
+#### 2.1.2 Fully Shared Parameter Models with Task Indicator Tokens
+An alternative form of hard parameter sharing shares 100% of the model parameters across all tasks, eliminating distinct task-specific output heads altogether:
+
+* **Architecture**: A single unified network processes inputs and generates outputs using identical parameter weights regardless of the task.
+* **Task Indicator Tokens**: Because the model architecture lacks separate output heads to differentiate between tasks, a special task indicator token (such as `<Task_A>`, `<Task_B>`, or `<Translate_EN_DE>`) is prepended to the input sequence:
+
+$$\overrightarrow{x}\_{\text{input}} = [\text{Task ID}, x_1, x_2, \dots, x_N]$$
+
+The task indicator token conditions the self-attention mechanisms and hidden states, signaling to the network which task transformation or prediction format to execute for the given input sequence.
+
+### 2.2 Soft Parameter Sharing
+In soft parameter sharing, every task maintains its own distinct neural network with its own complete set of parameters. Rather than forcing hard parameter equality across tasks, parameters across task-specific models are encouraged to be close to one another via distance regularization constraints added to the joint loss function.
+
+#### 2.2.1 Task-Specific Models with Distance Regularization
+For a two-task system with model parameter vectors $\overrightarrow{\theta}_A$ and $\overrightarrow{\theta}_B$ for Task A and Task B respectively, soft parameter sharing minimizes task losses while simultaneously penalizing the distance between $\overrightarrow{\theta}_A$ and $\overrightarrow{\theta}_B$:
+
+$$L_{\text{total}}(\overrightarrow{\theta}_A, \overrightarrow{\theta}_B) = L_A(\overrightarrow{\theta}_A) + L_B(\overrightarrow{\theta}_B) + \lambda \cdot \Omega(\overrightarrow{\theta}_A, \overrightarrow{\theta}_B)$$
+
+where $\Omega(\overrightarrow{\theta}_A, \overrightarrow{\theta}_B)$ represents a parameter distance penalty function, and $\lambda$ is a regularization hyperparameter.
+
+Common choices for the distance penalty function $\Omega$ include:
+* **$L_2$ Distance Penalty**:
+
+$$\Omega(\overrightarrow{\theta}_A, \overrightarrow{\theta}_B) = \|\overrightarrow{\theta}_A - \overrightarrow{\theta}_B\|_2^2 = \sum\limits_{i} \left(\theta_{A,i} - \theta_{B,i}\right)^2$$
+
+* **Trace Norm / Matrix Norm Penalties**: Penalizing differences in weight matrix representations to allow partial subspace alignment.
+
+#### 2.2.2 Combining Hard and Soft Parameter Sharing
+Hard and soft parameter sharing strategies are not mutually exclusive and can be combined within a hybrid architecture. For instance, lower encoder layers processing low-level syntactic structures can utilize hard parameter sharing, while upper semantic layers maintain separate task models joined by soft distance constraints.
+
+### 2.3 Automated Parameter Sharing and Architecture Learning
+Manually designing which layers to share and which layers to keep task-specific requires extensive trial-and-error. Automated parameter sharing approaches learn optimal task interactions and sharing topologies dynamically during training.
+
+#### 2.3.1 Fully Adaptive Feature Sharing (Lu et al., 2016)
+Fully Adaptive Feature Sharing (Lu et al., 2016) dynamically builds a branched multitask network topology starting from a narrow architecture:
+
+* **Dynamic Branching**: At each layer, the algorithm evaluates task relationships and dynamically decides whether tasks should share feature representations or branch into separate task-specific channels.
+* **Task Grouping & Complexity Control**: Unrelated tasks that exhibit negative transfer are assigned to independent branches to prevent mutual interference, while a complexity regularization term penalizes unnecessary model growth.
+
+#### 2.3.2 Cross-Stitch Networks (Misra et al., 2016)
+Cross-Stitch Networks (Misra et al., 2016) connect separate task networks using learnable linear combination units ("cross-stitch units") at each layer:
+
+Given hidden representation vectors $\overrightarrow{h}_A^{(l)}$ and $\overrightarrow{h}_B^{(l)}$ from layer $l$ of Task A and Task B networks, the cross-stitch unit computes blended feature inputs $\overrightarrow{\tilde{h}}_A^{(l)}$ and $\overrightarrow{\tilde{h}}_B^{(l)}$ for layer $l+1$:
+
+$$\begin{alignat*}{4}
+&& \overrightarrow{\tilde{h}}_A^{(l)} &= \alpha_{AA} \cdot \overrightarrow{h}_A^{(l)} + \alpha_{BA} \cdot \overrightarrow{h}_B^{(l)} && \text{Linear feature blending for Task A} \\
+&& \overrightarrow{\tilde{h}}_B^{(l)} &= \alpha_{AB} \cdot \overrightarrow{h}_A^{(l)} + \alpha_{BB} \cdot \overrightarrow{h}_B^{(l)} && \text{Linear feature blending for Task B} \\
+\end{alignat*}$$
+
+The combination weights $\alpha_{ij}$ are parameters learned end-to-end via backpropagation. If $\alpha_{BA} \to 0$ and $\alpha_{AB} \to 0$, the network automatically decouples the tasks; if $\alpha_{BA} \approx \alpha_{AA}$, the network operates equivalent to hard parameter sharing.
+
+#### 2.3.3 Sluice Networks (Ruder et al., 2017)
+Sluice Networks (Ruder et al., 2017) generalize cross-stitch networks by extending automated learning to multiple architectural dimensions:
+
+* **Subspace and Layer Sharing**: The network learns which specific layers, feature subspaces, and representations should be shared across tasks.
+* **Optimal Representation Depth**: Sluice networks explicitly identify at which network depth the best input sequence representations are learned for each downstream task, providing a flexible framework for multi-task architecture learning in NLP.
