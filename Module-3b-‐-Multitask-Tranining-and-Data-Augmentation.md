@@ -217,12 +217,16 @@ Manual tuning of static loss weights becomes intractable as the number of tasks 
 Homoscedastic uncertainty weighting (Kendall et al., 2018) treats task weights as learnable parameters derived from task-dependent observation noise.
 
 For a task $i$ with task-specific observation variance $\sigma_i^2$, the uncertainty-weighted loss is formulated as:
+
 $$L_i(\theta, \phi_i, \sigma_i) = \dfrac{1}{2\sigma_i^2} \cdot L_i(\theta, \phi_i) + \ln(\sigma_i)$$
 
 The multi-task dynamic joint objective across $T$ tasks is derived as:
+
+$$
 \begin{alignat*}{4}
 && L_{\text{total}}(\theta, \phi_1, \dots, \phi_T, \sigma_1, \dots, \sigma_T) &= \sum\limits_{i=1}^{T} \left( \dfrac{1}{2\sigma_i^2} \cdot L_i(\theta, \phi_i) + \ln(\sigma_i) \right) && \text{Sum of uncertainty-adjusted task losses} \\
 \end{alignat*}
+$$
 
 * **Intuition**: If a task has high intrinsic noise (large $\sigma_i$), its weighting factor $\dfrac{1}{2\sigma_i^2}$ automatically decreases, preventing noisy signals from corrupting shared weights $\theta$. The regularization term $\ln(\sigma_i)$ prevents $\sigma_i \to \infty$.
 
@@ -242,14 +246,21 @@ By penalizing deviations between actual gradient norms $G_i^{(W)}(t)$ and target
 
 #### 3.3.4 Task Variance Regularization
 Task variance regularization explicitly penalizes high dispersion among individual task losses to prevent fluctuating optimization paths. The regularized objective adds a variance penalty term:
+
 $$L_{\text{total}} = \sum\limits_{i=1}^{T} L_i + \lambda \cdot \text{Var}\left( \{L_1, L_2, \dots, L_T\} \right)$$
-where $\text{Var}\left(\{L_i\}\right) = \dfrac{1}{T} \sum\limits_{i=1}^{T} \left( L_i - \bar{L} \right)^2$ and $\bar{L} = \dfrac{1}{T}\sum\limits_{j=1}^{T} L_j$.
+
+$$\text{where } \text{Var}\left(\{L_i\}\right) = \dfrac{1}{T} \sum\limits_{i=1}^{T} \left( L_i - \bar{L} \right)^2 \text{ ;  And } \bar{L} = \dfrac{1}{T}\sum\limits_{j=1}^{T} L_j$$
 
 ### 3.4 Multi-Objective Optimization
 
 #### 3.4.1 Pareto Optimal Solutions in Multitask Training
 Rather than combining scalar losses into a single surrogate sum, Multi-Objective Optimization (MOO) models Multitask Learning as a vector optimization problem:
-$$\min\limits_{\theta} \overrightarrow{L}(\theta) = \begin{bmatrix} L_1(\theta) \\ L_2(\theta) \\ \vdots \\ L_T(\theta) \end{bmatrix}$$
+
+$$\min\limits_{\theta} \overrightarrow{L}(\theta) = \begin{bmatrix} L_1(\theta) \\
+                                                                    L_2(\theta) \\
+                                                                    \vdots \\
+                                                                    L_T(\theta)
+                                                    \end{bmatrix}$$
 
 * **Pareto Dominance**: A parameter set $\theta_A$ dominates $\theta_B$ if $L_i(\theta_A) \le L_i(\theta_B)$ for all tasks $i \in \{1, \dots, T\}$ and $L_j(\theta_A) < L_j(\theta_B)$ for at least one task $j$.
 * **Pareto Optimality**: A solution $\theta^*$ is Pareto optimal if no other parameter vector $\theta$ can decrease the loss of any task $i$ without strictly increasing the loss of at least one other task $k \neq i$.
