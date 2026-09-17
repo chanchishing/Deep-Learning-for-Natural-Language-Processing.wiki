@@ -265,3 +265,76 @@ $$\min\limits_{\theta} \overrightarrow{L}(\theta) = \begin{bmatrix} L_1(\theta) 
 * **Pareto Dominance**: A parameter set $\theta_A$ dominates $\theta_B$ if $L_i(\theta_A) \le L_i(\theta_B)$ for all tasks $i \in \{1, \dots, T\}$ and $L_j(\theta_A) < L_j(\theta_B)$ for at least one task $j$.
 * **Pareto Optimality**: A solution $\theta^*$ is Pareto optimal if no other parameter vector $\theta$ can decrease the loss of any task $i$ without strictly increasing the loss of at least one other task $k \neq i$.
 * **Pareto Front**: The collection of all Pareto optimal solutions in objective space. Gradient-based multi-objective optimization algorithms (such as Multiple Gradient Descent Algorithm, MGDA) compute a shared gradient update vector within the convex hull of individual task gradients, guaranteeing convergence to a point on the Pareto Front without requiring manual loss weight tuning.
+
+## 4. Task Selection, Combinations, and Empirical Findings
+
+Selecting effective task combinations is a critical aspect of Multitask Training (MTL) in Natural Language Processing (NLP). Unlike standard single-task training, combining tasks introduces complex interactions between distinct loss surfaces and shared representations. This section details task selection principles, classic empirical case studies in NLP, and systematic heuristics for predicting positive transfer.
+
+### 4.1 Task Selection Principles and Taxonomy
+
+When designing a multitask architecture, practitioners must establish the relationship and relative priority among constituent tasks.
+
+#### 4.1.1 Single Main Task vs. Multiple Main Tasks
+Task selection is governed by two primary operational perspectives:
+
+* **Single Main Task with Auxiliary Tasks (Target-Focused Transfer)**: The primary goal is maximizing generalization performance on a low-resource **main task** (target task). One or more **auxiliary tasks** (helping tasks) with abundant training data are introduced solely to improve the shared encoder representations. The performance on the auxiliary tasks themselves is irrelevant during deployment.
+* **Multiple Main Tasks (Parameter & Architecture Consolidation)**: All tasks are considered equally important primary objectives. The model is trained to execute multiple distinct NLP applications simultaneously using a single unified backbone. This paradigm reduces deployment footprint by eliminating the need to serve separate models for every task.
+
+#### 4.1.2 Positive Transfer vs. Negative Transfer (Task Interference)
+Combining tasks within a shared architecture leads to one of two outcomes:
+
+* **Positive Transfer**: Shared parameters learn generalized linguistic features (such as syntax, morphology, or semantic relations) that improve generalization across tasks, outperforming models trained on individual tasks separately.
+* **Negative Transfer (Task Interference)**: Gradient updates from conflicting tasks compete against each other, causing shared parameters to oscillate or degenerate. Negative transfer occurs frequently when model parameter capacity is insufficient (the network is too small to represent multiple task spaces) or when task objectives require mutually incompatible hidden representations.
+
+### 4.2 Classic Empirical Case Studies in NLP
+
+During the expansion of deep learning for NLP around 2017, several benchmark studies established empirical evidence for multitask transfer across sequence labeling, text normalization, and sequence-to-sequence translation.
+
+#### 4.2.1 Historical Text Normalization + Grapheme-to-Phoneme Conversion (Bollmann et al., 2017)
+Bollmann et al. (2017) investigated multitask sequence-to-sequence learning for historical text normalization in low-resource settings:
+
+* **Main Task**: Historical Text Normalization (e.g., mapping historical Early New High German spellings such as *"frow"* to modern German *"Frau"*).
+* **Auxiliary Task**: Grapheme-to-Phoneme (G2P) conversion (mapping written orthographic letter sequences to phonetic pronunciations).
+* **Architecture**: Recurrent sequence-to-sequence encoder-decoder network utilizing Long Short-Term Memory (LSTM) units.
+* **Empirical Impact**: Incorporating G2P conversion as an auxiliary task provided a positive transfer boost, increasing normalization accuracy from $78.91\%$ to $80.64\%$ (a gain of $+1.73$ percentage points).
+
+#### 4.2.2 Keyphrase Boundary Classification + Auxiliary Sequence Tasks (Augenstein & Søgaard, 2017)
+Augenstein & Søgaard (2017) evaluated task combinations for keyphrase boundary classification:
+
+* **Main Task**: Keyphrase Boundary Classification (identifying token boundaries of keyphrases within documents and assigning keyphrase category types).
+* **Auxiliary Tasks Evaluated**:
+  1. Syntactic Chunking
+  2. Frame Target Annotation
+  3. Hyperlink Prediction
+  4. Identification of Multi-Word Expressions (MWEs)
+  5. Semantic Super-sense Tagging
+* **Architecture**: 3-layer Bidirectional LSTM (BiLSTM) sequence tagging network.
+* **Empirical Impact**: The highest performance improvement was achieved when paired with **Identification of Multi-Word Expressions (MWEs)**, increasing the test F1 score from $38.01\%$ to $45.49\%$ (a performance gain of $+7.48$ F1 points).
+
+#### 4.2.3 Multilingual Machine Translation as Multitask Learning (Johnson et al., 2017)
+Johnson et al. (2017) formulated multilingual neural machine translation as a multitask sequence-to-sequence problem with multiple main tasks:
+
+* **Main Tasks**: Simultaneous translation across language pairs:
+  * German $\to$ English and French $\to$ English
+  * Japanese $\to$ English and Korean $\to$ English
+  * Spanish $\to$ English and Portuguese $\to$ English
+* **Architecture & Task Conditioning**: A single Transformer / seq2seq encoder-decoder architecture with $100\%$ parameter sharing. Tasks were indicated by prepending a explicit target language token (e.g., `<2es>`, `<2de>`) to input sequences.
+* **Empirical Impact**: The unified multitask translation model achieved performance improvements ranging between $+0.11$ and $+1.27$ BLEU score points over isolated single-pair translation models.
+
+### 4.3 Empirical Rules of Thumb and Heuristics
+
+Because exhaustive search over task combinations is computationally expensive, practitioners rely on empirical heuristics to select candidate auxiliary tasks.
+
+#### 4.3.1 Dataset Size Ratio, Domain Relevance, and Intuition
+Past research establishes several practical rules of thumb for selecting auxiliary tasks:
+
+1. **Dataset Size Asymmetry**: The auxiliary task dataset should ideally be significantly larger than the target task dataset ($N_{\text{aux}} \gg N_{\text{main}}$). Data-rich auxiliary tasks prevent premature parameter memorization on small main datasets.
+2. **Domain & Task Similarity**: Tasks sharing underlying syntactic structures or semantic domains exhibit higher probabilities of positive transfer.
+3. **Intuitive Relevance**: In commercial and academic NLP pipelines, auxiliary task selection is frequently guided by domain intuition regarding underlying sub-tasks (e.g., pairing Sentiment Analysis with Aspect Extraction).
+
+#### 4.3.2 Systematic Findings: Loss Plateaus and Vocabulary Overlap (Bingel & Søgaard, 2017)
+Bingel & Søgaard (2017) conducted a systematic pairwise empirical study across dozens of NLP sequence labeling task combinations, deriving key predictive indicators for successful multitask transfer:
+
+* **Target Loss Plateauing**: Multitask gains are maximized when the target task loss curve plateaus early in single-task training, whereas the selected auxiliary task loss continues to decrease steadily throughout training iterations.
+* **Vocabulary Overlap**: Higher proportion of shared lexical vocabulary tokens between target and auxiliary datasets correlates strongly with positive transfer.
+* **High-Benefit Auxiliary Targets**: Tasks such as **Hyperlink Prediction** and **Multi-Word Expression (MWE) Detection** consistently serve as effective auxiliary tasks across diverse target NLP problems.
