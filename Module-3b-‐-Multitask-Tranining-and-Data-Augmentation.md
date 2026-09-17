@@ -166,3 +166,91 @@ Sluice Networks (Ruder et al., 2017) generalize cross-stitch networks by extendi
 
 * **Subspace and Layer Sharing**: The network learns which specific layers, feature subspaces, and representations should be shared across tasks.
 * **Optimal Representation Depth**: Sluice networks explicitly identify at which network depth the best input sequence representations are learned for each downstream task, providing a flexible framework for multi-task architecture learning in NLP.
+
+## 3. Loss Formulation and Loss Weighting Strategies
+
+When training a neural network on multiple tasks simultaneously, a fundamental challenge lies in balancing the individual loss functions. If a data-rich auxiliary task dominates gradient updates, the network may optimize for the auxiliary task while ignoring the low-resource target task. Conversely, if loss scales are mismatched, training can become unstable. This section details loss formulation strategies, ranging from static heuristics to adaptive, dynamic optimization methods.
+
+### 3.1 Mathematical Formulation of Joint Multitask Loss
+
+In a Multitask Training framework with $T$ distinct tasks, the primary goal is to optimize shared parameters $\theta$ along with task-specific parameters $\phi_1, \phi_2, \dots, \phi_T$.
+
+The joint multi-objective optimization problem is defined as:
+$$\min\limits_{\theta, \phi_1, \dots, \phi_T} L_{\text{total}}(\theta, \phi_1, \dots, \phi_T)$$
+
+#### 3.1.1 Unweighted Joint Loss and Imbalance Challenges
+The simplest approach to multitask loss formulation is the unweighted sum of individual task losses:
+$$L_{\text{total}}(\theta, \phi_1, \dots, \phi_T) = \sum\limits_{i=1}^{T} L_i(\theta, \phi_i)$$
+
+In practice, feeding raw unweighted losses into SGD or Adam leads to significant optimization imbalances due to two primary phenomena:
+
+1. **Data Volume Disparity**: If auxiliary task $A$ contains $N_A = 1,000,000$ training instances while target task $B$ contains $N_B = 1,000$ instances, an unweighted stochastic mini-batch sampling routine will present $1000\times$ more gradient updates from task $A$. The shared weights $\theta$ will overfit to task $A$ and fail to acquire effective representations for task $B$.
+2. **Loss Scale and Metric Incommensurability**: Different tasks utilize different loss functions operating on distinct scale ranges (e.g., Cross-Entropy loss for classification vs. Mean Squared Error or Cosine Distance for regression/embedding tasks). A task with a naturally large loss magnitude produces larger raw gradient vectors $\nabla_{\theta} L_i$, swamping the gradient signal of tasks with smaller loss magnitudes.
+
+### 3.2 Static Data and Loss Balancing Techniques
+
+To prevent auxiliary tasks from overwhelming the target task without modifying model architecture, practitioners apply static data sampling or manual scalar weighting coefficients.
+
+#### 3.2.1 Data-Level Adjustments: Upsampling and Downsampling
+Instead of modifying the loss equations directly, data-level balancing alters the mini-batch sampling frequencies across tasks during each epoch:
+
+* **Upsampling (Target Task Over-sampling)**: The small target task dataset $D_{\text{target}}$ is repeated multiple times within a single epoch of the auxiliary task dataset $D_{\text{aux}}$. If $|D_{\text{aux}}| = 100 \cdot |D_{\text{target}}|$, $D_{\text{target}}$ is sampled with replacement so that $1$ training epoch includes $100$ iterations over $D_{\text{target}}$.
+* **Downsampling (Auxiliary Task Sub-sampling)**: Only a random subset of the large auxiliary dataset $D_{\text{aux}}$ is processed per epoch. For example, each training epoch accesses only $25\%$ of $D_{\text{aux}}$ alongside $100\%$ of $D_{\text{target}}$.
+* **Temperature-Scaled Probability Sampling**: The probability $p_i$ of selecting a mini-batch from task $i$ with dataset size $N_i$ is smoothed using a temperature hyperparameter $\tau$:
+$$p_i = \dfrac{N_i^{1/\tau}}{\sum\limits_{j=1}^{T} N_j^{1/\tau}}$$
+Setting $\tau = 1$ corresponds to standard proportional sampling, while $\tau \to \infty$ yields equal uniform sampling across all tasks regardless of dataset size.
+
+#### 3.2.2 Static Weight Coefficients ($\alpha, \beta$) and Empirical Tuning
+Static loss weighting introduces explicit non-negative scalar coefficients $\alpha_1, \alpha_2, \dots, \alpha_T$ into the joint loss function:
+$$L_{\text{total}}(\theta, \phi_1, \dots, \phi_T) = \sum\limits_{i=1}^{T} \alpha_i \cdot L_i(\theta, \phi_i)$$
+
+For a standard two-task scenario with main target task loss $L_{\text{main}}$ and auxiliary task loss $L_{\text{aux}}$, the loss is expressed as:
+$$L_{\text{total}} = \alpha \cdot L_{\text{main}} + \beta \cdot L_{\text{aux}}$$
+
+Because optimal coefficients $\alpha$ and $\beta$ depend heavily on dataset size ratios and relative loss scales, they are typically determined through empirical grid search or hyperparameter optimization evaluated on the validation development set ($D_{\text{val}}$) of the target task.
+
+### 3.3 Adaptive and Dynamic Loss Weighting Methods
+
+Manual tuning of static loss weights becomes intractable as the number of tasks $T$ grows. Dynamic loss weighting algorithms continuously adjust weight parameters $\alpha_i(t)$ at training step $t$ based on statistical feedback from training dynamics.
+
+#### 3.3.1 Uncertainty-Based Weighting
+Homoscedastic uncertainty weighting (Kendall et al., 2018) treats task weights as learnable parameters derived from task-dependent observation noise.
+
+For a task $i$ with task-specific observation variance $\sigma_i^2$, the uncertainty-weighted loss is formulated as:
+$$L_i(\theta, \phi_i, \sigma_i) = \dfrac{1}{2\sigma_i^2} \cdot L_i(\theta, \phi_i) + \ln(\sigma_i)$$
+
+The multi-task dynamic joint objective across $T$ tasks is derived as:
+\begin{alignat*}{4}
+&& L_{\text{total}}(\theta, \phi_1, \dots, \phi_T, \sigma_1, \dots, \sigma_T) &= \sum\limits_{i=1}^{T} \left( \dfrac{1}{2\sigma_i^2} \cdot L_i(\theta, \phi_i) + \ln(\sigma_i) \right) && \text{Sum of uncertainty-adjusted task losses} \\
+\end{alignat*}
+
+* **Intuition**: If a task has high intrinsic noise (large $\sigma_i$), its weighting factor $\dfrac{1}{2\sigma_i^2}$ automatically decreases, preventing noisy signals from corrupting shared weights $\theta$. The regularization term $\ln(\sigma_i)$ prevents $\sigma_i \to \infty$.
+
+#### 3.3.2 Task Difficulty Prioritization
+Task difficulty weighting dynamically scales loss weights based on training progress. Tasks that exhibit higher relative error or slower convergence rates are assigned larger weights:
+$$\alpha_i(t) = \left( 1 - \text{Accuracy}_i(t) \right)^\gamma$$
+where $\gamma \ge 0$ is a focusing hyperparameter (similar to Focal Loss), concentrating optimization effort on difficult or unmastered tasks.
+
+#### 3.3.3 Gradient Normalization (GradNorm)
+GradNorm (Chen et al., 2018) dynamically balances multitask training by directly adjusting loss weights $\alpha_i(t)$ at each step to align backpropagated gradient magnitudes across shared layers.
+
+GradNorm optimizes two balancing criteria:
+1. **Gradient Magnitude Equality**: The norm of the weighted gradient for task $i$ at shared layer $W$, denoted $G_i^{(W)}(t) = \|\alpha_i(t) \cdot \nabla_{W} L_i(t)\|_2$, should be similar across all tasks.
+2. **Inverse Training Rate Balancing**: Tasks with a slower relative inverse training rate $r_i(t) = \dfrac{\mathcal{L}_i(t) / \mathcal{L}_i(0)}{\text{Mean}_j \left(\mathcal{L}_j(t) / \mathcal{L}_j(0)\right)}$ receive higher target gradient norms to encourage equal learning speeds.
+
+By penalizing deviations between actual gradient norms $G_i^{(W)}(t)$ and target norms $G_{\text{target}, i}^{(W)}(t)$, GradNorm prevents any single task gradient from dominating shared parameters.
+
+#### 3.3.4 Task Variance Regularization
+Task variance regularization explicitly penalizes high dispersion among individual task losses to prevent fluctuating optimization paths. The regularized objective adds a variance penalty term:
+$$L_{\text{total}} = \sum\limits_{i=1}^{T} L_i + \lambda \cdot \text{Var}\left( \{L_1, L_2, \dots, L_T\} \right)$$
+where $\text{Var}\left(\{L_i\}\right) = \dfrac{1}{T} \sum\limits_{i=1}^{T} \left( L_i - \bar{L} \right)^2$ and $\bar{L} = \dfrac{1}{T}\sum\limits_{j=1}^{T} L_j$.
+
+### 3.4 Multi-Objective Optimization
+
+#### 3.4.1 Pareto Optimal Solutions in Multitask Training
+Rather than combining scalar losses into a single surrogate sum, Multi-Objective Optimization (MOO) models Multitask Learning as a vector optimization problem:
+$$\min\limits_{\theta} \overrightarrow{L}(\theta) = \begin{bmatrix} L_1(\theta) \\ L_2(\theta) \\ \vdots \\ L_T(\theta) \end{bmatrix}$$
+
+* **Pareto Dominance**: A parameter set $\theta_A$ dominates $\theta_B$ if $L_i(\theta_A) \le L_i(\theta_B)$ for all tasks $i \in \{1, \dots, T\}$ and $L_j(\theta_A) < L_j(\theta_B)$ for at least one task $j$.
+* **Pareto Optimality**: A solution $\theta^*$ is Pareto optimal if no other parameter vector $\theta$ can decrease the loss of any task $i$ without strictly increasing the loss of at least one other task $k \neq i$.
+* **Pareto Front**: The collection of all Pareto optimal solutions in objective space. Gradient-based multi-objective optimization algorithms (such as Multiple Gradient Descent Algorithm, MGDA) compute a shared gradient update vector within the convex hull of individual task gradients, guaranteeing convergence to a point on the Pareto Front without requiring manual loss weight tuning.
