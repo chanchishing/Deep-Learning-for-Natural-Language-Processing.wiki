@@ -471,3 +471,60 @@ When deploying data augmentation in NLP pipelines, several practical constraints
 2. **Combining Augmentation Strategies**: Multiple augmentation methods (e.g., combining EDA with Back-Translation and Mixup) can be chained together.
 3. **Noise Thresholds**: Generating excessive volumes of synthetic data introduces cumulative noise and semantic drift, which can degrade overall model performance.
 4. **Interaction with Pre-training**: When fine-tuning large pre-trained models (e.g., BERT), the performance gains from data augmentation are often smaller compared to training models from scratch, as pre-trained weights already encode strong linguistic priors.
+
+## 6. Popular Multitask Pre-trained Models in NLP
+
+Multitask training has become a foundational paradigm in modern Natural Language Processing (NLP). Rather than applying multitask learning solely to small task-specific networks from scratch, modern deep learning architectures incorporate multitask training during both the initial **pre-training phase**—where models learn general linguistic representations across multiple self-supervised or supervised objectives—and the subsequent **fine-tuning phase** for downstream adaptation.
+
+### 6.1 Multitask Pre-training in Encoder Architectures
+
+Transformer encoder architectures utilize bidirectional self-attention mechanisms to build contextualized token representations. Incorporating multitask objectives during encoder pre-training enables models to capture both token-level semantic dependencies and sentence-level discourse relations simultaneously.
+
+#### 6.1.1 BERT: Masked Language Modeling (MLM) + Next Sentence Prediction (NSP)
+BERT (Bidirectional Encoder Representations from Transformers; Devlin et al., 2018) is a bidirectional Transformer encoder pre-trained in a multitask fashion using two distinct self-supervised objectives:
+
+1. **Masked Language Modeling (MLM)**: A token-level cloze objective where $15\%$ of input tokens are randomly selected and masked (replaced with `[MASK]`, a random token, or kept unchanged). The model predicts the original token identities from bidirectional context.
+2. **Next Sentence Prediction (NSP)**: A sentence-level binary classification objective where given two sentence spans $A$ and $B$, the model predicts whether sentence $B$ naturally follows sentence $A$ ($50\%$ positive pairs from continuous text, $50\%$ negative pairs from random document pairings).
+
+During pre-training, BERT optimizes a combined multitask loss function that sums the cross-entropy losses of both objectives:
+$$L_{\text{BERT}}(\theta, \phi_{\text{MLM}}, \phi_{\text{NSP}}) = L_{\text{MLM}}(\theta, \phi_{\text{MLM}}) + L_{\text{NSP}}(\theta, \phi_{\text{NSP}})$$
+
+where $\theta$ represents shared Transformer encoder parameters, $\phi_{\text{MLM}}$ denotes the MLM prediction head, and $\phi_{\text{NSP}}$ denotes the binary NSP classification head.
+
+#### 6.1.2 mBERT: Cross-Lingual Joint Pre-training Across 104 Languages
+Multilingual BERT (mBERT) extends BERT's multitask pre-training framework across $104$ distinct languages simultaneously using a single unified Transformer encoder and a shared WordPiece subword vocabulary:
+
+* **Task Structure**: For each language $k \in \{1, 2, \dots, 104\}$, mBERT optimizes both MLM and NSP objectives on Wikipedia text corpora in language $k$.
+* **Equivalent Independent Tasks**: mBERT can be conceptualized as optimizing $2 \cdot 104 = 208$ individual pre-training tasks simultaneously ($104$ language-specific MLM tasks and $104$ language-specific NSP tasks).
+* **Shared Parameter Representation**: By sharing $100\%$ of its encoder parameters across all $104$ languages without explicit cross-lingual translation pairs, mBERT aligns representations across languages, enabling zero-shot cross-lingual transfer.
+
+### 6.2 Multitask Pre-training in Sequence-to-Sequence Architectures
+
+Transformer sequence-to-sequence (encoder-decoder) architectures process input sequences in the encoder and generate target text sequences autoregressively in the decoder. Multitask pre-training in seq2seq models enables unified text generation across diverse downstream applications.
+
+#### 6.2.1 T5: Text-to-Text Paradigm, Task Prefixes, and Span Denoising
+T5 (Text-to-Text Transfer Transformer; Raffel et al., 2020) reframes every NLP task—including classification, translation, summarization, and question answering—into a unified text-to-text format where both inputs and target outputs are explicit text sequences:
+
+* **Task Prefixes**: To condition the shared encoder-decoder model on specific task transformations, an explicit text prefix is prepended to every input sequence:
+  * *Translation Example*: Input `"translate English to German: That is good"` $\to$ Target `"Das ist gut"`
+  * *Classification Example (CoLA)*: Input `"cola sentence: The course is jumping well"` $\to$ Target `"not acceptable"`
+* **Span Denoising (Unsupervised Pre-training Objective)**: Rather than masking individual tokens independently, T5 masks contiguous spans of tokens with unique sentinel tokens (`<extra_id_0>`, `<extra_id_1>`), training the decoder to autoregressively predict only the missing target spans.
+* **Supervised Multitask Pre-training**: T5 combines its unsupervised span denoising objective with multiple supervised downstream task benchmarks (from GLUE, SuperGLUE, translation datasets, and summarization benchmarks) within a joint multitask pre-training stage.
+
+#### 6.2.2 BART: Denoising Autoencoder with Sentence Permutation, Token Masking, and Infilling
+BART (Bidirectional and Auto-Regressive Transformers; Lewis et al., 2019) is a sequence-to-sequence denoising autoencoder designed to map arbitrary corrupted document inputs back to original clean text:
+
+* **Corrupted Document Pre-training Objectives**: BART applies multiple distinct noise transformations during multitask pre-training:
+  1. *Token Masking*: Random tokens are replaced with `[MASK]`.
+  2. *Token Deletion*: Random tokens are completely removed from the sequence.
+  3. *Text Infilling*: Contiguous spans of tokens (including length zero) are replaced with a single `[MASK]` token.
+  4. *Sentence Permutation*: Document sentences are divided by full stops and randomly shuffled.
+  5. *Document Rotation*: A token is chosen at random as the new start token, rotating the document sequence.
+* **Reconstruction Learning**: The encoder processes the corrupted text, while the autoregressive decoder reconstructs the original uncorrupted document. This multitask denoising combination significantly boosts downstream performance on conditional text generation tasks like summarization, dialogue generation, and question answering.
+
+#### 6.2.3 mBART: Multilingual Denoising and Translation Pre-training
+mBART extends BART to a multilingual sequence-to-sequence framework, enabling end-to-end machine translation and conditional generation across $25$ languages:
+
+* **Multilingual Corpus Sampling**: Pre-trained on large-scale Common Crawl datasets (CC25) across $25$ languages, using temperature-scaled sampling to balance data volume differences between high-resource and low-resource languages.
+* **Multitask Denoising Objectives**: mBART applies token masking and sentence permutation denoising objectives across all $25$ languages simultaneously.
+* **Fine-Tuning for Machine Translation**: After joint multilingual denoising pre-training, mBART is fine-tuned on bilingual sentence pairs, serving as a powerful foundation for both supervised translation and low-resource cross-lingual transfer.
