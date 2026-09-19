@@ -96,3 +96,49 @@ Translation-based approaches fail when applied to tasks that depend on language-
 
 1. **Morphological Inflection:** Generating inflected word forms from a base lemma depends on target-language morphological paradigms. Translating a lemma into another language provides no direct information about the target surface inflection rules.
 2. **Grammatical Error Correction (GEC):** If an ungrammatical target sentence (e.g., in Spanish) is translated into a source language (e.g., English), the MT system will either fix the error during translation or produce an ungrammatical English sentence. Applying an English GEC model will output corrected English text, which cannot be automatically mapped back to repair the original Spanish grammatical structure.
+
+# 3. Zero-Shot, One-Shot, and Few-Shot Learning
+
+## 3.1 The Low-Resource Task Setting
+
+In real-world Natural Language Processing (NLP), practitioners frequently encounter scenarios where the primary target language ($L_{tgt}$) lacks sufficient annotated training data to construct a reliable task model from scratch. This scenario is formally designated as the **low-resource setting**.
+
+In crosslingual transfer, this challenge is addressed by pairing the target language with a resource-rich source language ($L_{src}$) that possesses abundant task-specific annotations. The central objective is to evaluate whether and how task knowledge from $L_{src}$ can be transferred to optimize model predictions on $L_{tgt}$. 
+
+The threshold for what constitutes a "low-resource" environment is inherently **fuzzy** in literature, ranging from complete absence of target annotations to small collections of labeled instances.
+
+## 3.2 Definitions of Transfer Paradigms
+
+While terms like zero-shot, one-shot, and few-shot learning have gained widespread popularity in the context of Large Language Models (LLMs), they apply broadly to general machine learning, domain adaptation, and crosslingual transfer settings. In crosslingual transfer, these terms categorize the availability of task-specific training instances in the **target language** ($L_{tgt}$).
+
+### 3.2.1 Zero-Shot Crosslingual Learning
+
+Zero-shot learning represents the extreme transfer setting where **zero** task-specific training examples exist in the target language ($L_{tgt}$).
+
+* **Operational Definition:** The model is evaluated on $L_{tgt}$ without undergoing any task-specific supervised training or fine-tuning on $L_{tgt}$ data.
+* **Source Resource Availability:** Zero-shot in the target language does **not** imply zero data overall; the model typically relies on extensive task-specific training data in $L_{src}$ (and/or multilingual pretraining).
+* **Historical vs. Modern Definition:** Historically, "zero-shot" referred to recognizing unseen class labels or translating unseen vocabulary items. Modern NLP usage specifically denotes the absence of training instances for the target task and language.
+
+### 3.2.2 One-Shot Learning
+
+One-shot learning refers to a setup where the training corpus in the target language ($L_{tgt}$) consists of **exactly one** task-specific example.
+
+* **Operational Definition:** The model leverages its existing knowledge (from $L_{src}$ or pretraining) and adapts its parameters or prompts using a single target example.
+* **Practical Constraint:** With only one instance, the model must extract meaningful target language signal without overfitting to the unique attributes of that single instance.
+
+### 3.2.3 Few-Shot Learning
+
+Few-shot learning encompasses scenarios where a **small, limited set** of task-specific training examples is available in $L_{tgt}$ (e.g., 5, 10, or 50 target instances).
+
+* **Operational Definition:** The model performs task adaptation or fine-tuning on this restricted target training set to align its crosslingual representations with target-specific nuances.
+* **Fuzzy Boundary:** The exact upper bound of "few" is not strictly standardized across research literature, varying depending on task complexity and model capacity.
+* **Risk of Overfitting:** Training or fine-tuning a high-capacity neural network on a tiny target dataset poses a severe risk of overfitting, where the model memorizes spurious noise rather than generalizable rules.
+
+## 3.3 Methodological Traps: Development Sets vs. True Shot Counts
+
+A critical methodological nuance highlighted in crosslingual research concerns the distinction between true target training shots and the reliance on **development (validation) sets**.
+
+1. **Role of Development Sets:** In standard machine learning workflows, development sets are essential for hyperparameter tuning, prompt selection, and determining early stopping model checkpoints.
+2. **The "Hidden Shot" Trap:** Many published papers report "zero-shot" or "few-shot" performance while secretly using sizable target-language development sets to select optimal checkpoints or tune hyperparameters.
+3. **Real-World Unrealism:** In a true zero-shot real-world deployment, if zero target training data is available, zero target development data exists as well. Relying on target validation sets violates the strict assumptions of zero-shot transfer.
+4. **Best Practice:** When reviewing or benchmarking crosslingual systems, practitioners must carefully audit whether target language validation data was utilized during training or checkpoint selection.
