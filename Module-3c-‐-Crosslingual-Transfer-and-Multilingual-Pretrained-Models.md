@@ -206,3 +206,110 @@ LangRank combines typological and pragmatic perspectives by extracting two main 
 * **Superiority Over Single-Feature Baselines:** LangRank consistently outperforms selection strategies based on single isolated heuristics (such as selecting solely by geographic distance or subword overlap).
 * **Task-Specific Efficacy:** For Machine Translation (MT), LangRank rapidly identifies near-optimal transfer languages.
 * **Limitations and Open Challenges:** For non-MT tasks (e.g., POS tagging, dependency parsing), LangRank does not reliably identify the absolute top-performing source language in all cases. This highlights that transfer language selection remains a complex, partially open research area in crosslingual NLP.
+
+# 5. Popular Multilingual Pretrained Models
+
+
+## 5.1 Taxonomy of Multilingual Architectures
+
+Multilingual pretrained models can be broadly categorized into three primary architectural classes based on their structural design and target functional capabilities:
+
+1. **Multilingual Causal Language Models (Decoder-Only):**
+   * **Architecture:** Transformer decoder-only models.
+   * **Primary Function:** Natural language generation, text completion, and general task solving via prompting or instruction following.
+   * **Objective:** Autoregressive causal language modeling (predicting the next token given preceding left context).
+   * **Input and Output Structure:** Input is a continuous prompt sequence (serving as both text and implicit context, feed-in the full prompt text into the model at once: $\text{"Translate Spanish to English: Odio esta película}$; output is auto-regressively generated target text produced token-by-token (e.g., answer completions, generated code, or translations).
+
+2. **Multilingual Masked Language Models (Encoder-Only):**
+   * **Architecture:** Transformer encoder-only models.
+   * **Primary Function:** Natural language understanding (NLU), representation extraction, and classification tasks (e.g., Part-of-Speech tagging, Named Entity Recognition, sentiment analysis).
+   * **Objective:** Masked Language Modeling (MLM), where randomly masked tokens are predicted using bidirectional context.
+   * **Input and Output Structure:** Input is a text sequence processed with full bidirectional self-attention; output consists of contextual representations mapped directly to discrete classification labels or sequence tags.
+
+3. **Multilingual Sequence-to-Sequence Models (Encoder-Decoder):**
+   * **Architecture:** Full Transformer encoder-decoder models.
+   * **Primary Function:** Sequence-to-sequence conversion, such as Machine Translation (MT), text summarization, and conditional generation.
+   * **Objective:** Denoising and generative reconstruction tasks (e.g., span corruption, sentence order permutation).
+   * **Input and Output Structure:** Input sequence is ingested by the Encoder to build an explicit context representation vector; the Decoder receives this context (via cross-attention) to generate a target output sequence token-by-token.
+
+
+
+
+## 5.1 Taxonomy of Multilingual Architectures
+
+Multilingual pretrained models can be broadly categorized into three primary architectural classes based on their structural design and target functional capabilities:
+
+1. **Multilingual Causal Language Models (Decoder-Only):**
+   * **Architecture:** Transformer decoder-only models.
+   * **Primary Function:** Natural language generation, text completion, and general task solving via prompting or instruction following.
+   * **Objective:** Autoregressive causal language modeling (predicting the next token given preceding left context).
+
+2. **Multilingual Masked Language Models (Encoder-Only):**
+   * **Architecture:** Transformer encoder-only models.
+   * **Primary Function:** Natural language understanding (NLU), representation extraction, and classification tasks (e.g., Part-of-Speech tagging, Named Entity Recognition, sentiment analysis).
+   * **Objective:** Masked Language Modeling (MLM), where randomly masked tokens are predicted using bidirectional context.
+
+3. **Multilingual Sequence-to-Sequence Models (Encoder-Decoder):**
+   * **Architecture:** Full Transformer encoder-decoder models.
+   * **Primary Function:** Sequence-to-sequence conversion, such as Machine Translation (MT), text summarization, and conditional generation.
+   * **Objective:** Denoising and generative reconstruction tasks (e.g., span corruption, sentence order permutation).
+
+## 5.2 Causal Multilingual Language Models (Decoder-Only)
+
+### 5.2.1 Intentionally Multilingual Models: BLOOM and Llama 3
+
+Certain causal language models are deliberately engineered from inception to support robust multilingual capabilities across diverse language families:
+
+* **BLOOM (Scao et al., 2022):** 
+  * A 176-billion parameter decoder-only Transformer model.
+  * Trained on the **ROOTS corpus**, a composite dataset spanning 46 natural languages and 13 programming languages.
+  * Purpose-built to provide open-access, multi-lingual language generation capabilities.
+* **Llama 3:** 
+  * Unlike its predecessor (Llama 2), Llama 3 was explicitly built to be multilingual, supporting over 30 languages.
+  * Trained on a massive multilingual web corpus and fine-tuned using a multi-stage instruction alignment pipeline: Supervised Fine-Tuning (SFT), Rejection Sampling, Proximal Policy Optimization (PPO), and Direct Preference Optimization (DPO).
+  * Strict quality control on multilingual instruction data was implemented to prevent quality degradation in non-English responses.
+
+### 5.2.2 "Accidentally Multilingual" Models: GPT-3 and GPT-4
+
+Many popular large language models exhibit **accidental multilinguality**:
+
+* **Mechanism:** Model developers primarily focus on English-centric objectives or large-scale web scraping. Because web-crawled datasets (e.g., Common Crawl) naturally contain non-English text, the model inadvertently ingests multilingual data during pretraining.
+* **Examples:** Models such as **GPT-3** and **GPT-4**.
+* **Operational Behavior:** Although not intentionally designed as multilingual systems, these models acquire functional crosslingual capabilities proportional to the volume and diversity of non-English text present in their raw pretraining corpora.
+
+## 5.3 Masked Multilingual Language Models (Encoder-Only)
+
+### 5.3.1 mBERT and XLM / XLM-R Architectures and Objectives
+
+Encoder-only masked language models serve as high-performance feature extractors for crosslingual classification and sequence labeling tasks:
+
+* **mBERT (Multilingual BERT; Devlin et al., 2018):**
+  * One of the earliest widely adopted multilingual pretrained representations.
+  * Built as a single BERT-base architecture trained jointly on the top 104 languages with the largest Wikipedia pages.
+  * Utilizes standard Masked Language Modeling (MLM) and Next Sentence Prediction (NSP) objectives over a shared multilingual subword vocabulary.
+* **XLM-R (XLM-RoBERTa; Conneau et al., 2020):**
+  * An improved and scaled multilingual encoder model based on the RoBERTa architecture.
+  * Trained on over 2 Terabytes of filtered Common Crawl data covering 100 languages.
+  * Significantly outperforms mBERT on crosslingual classification benchmarks (e.g., XNLI) due to substantially increased dataset scale, higher model capacity, and the removal of the NSP objective.
+
+## 5.4 Multilingual Sequence-to-Sequence Models (Encoder-Decoder)
+
+### 5.4.1 mBART and mT5 Pretraining Objectives (Span Corruption, Order Permutation)
+
+Sequence-to-sequence models adopt the complete Transformer encoder-decoder architecture (Vaswani et al., 2017) to map input sequences in one language to target sequences in another:
+
+* **mT5 (Multilingual T5; Xue et al., 2021):**
+  * A multilingual extension of the T5 model trained on the mC4 dataset spanning 101 languages.
+  * **Span Corruption Objective:** Consecutive spans of input tokens are replaced with unique sentinel tokens. The decoder is trained to reconstruct the original corrupted spans sequentially.
+* **mBART (Multilingual BART; Liu et al., 2020):**
+  * A multilingual sequence-to-sequence model designed specifically with machine translation and conditional text generation in mind.
+  * **Denoising Objectives:** Pretrained across 50+ languages using two distinct noise injection strategies:
+    1. **Random Span Masking:** Replacing continuous text spans with mask tokens.
+    2. **Order Permutation:** Shuffling the sentence order within a document, requiring the model to reconstruct the original coherent sentence sequence.
+
+### 5.4.2 Transfer Challenges to Unseen Low-Resource Languages
+
+* **In-Vocabulary Fine-Tuning:** Models like mBART and mT5 achieve state-of-the-art results when fine-tuned on sequence tasks for low-resource languages that were included in their pretraining datasets.
+* **Unseen Low-Resource Bottleneck:** When applied to machine translation or text generation for low-resource languages **not seen** during pretraining, model performance degrades sharply.
+* **Generalization Limitation:** Transferring learned sequence-to-sequence representations to entirely unseen languages remains a difficult research barrier, as subword tokenization vocabularies and embedding spaces fail to represent unseen scripts and lexical structures effectively.
+
