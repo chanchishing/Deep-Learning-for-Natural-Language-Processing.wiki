@@ -215,14 +215,14 @@ The prompt dynamically shifts the query vectors $\mathbf{Q}$ and key vectors $\m
 ### 3.3.1 Concept and Mechanics: Demonstration-Based Learning Without Gradient Updates
 **In-Context Learning (ICL)** refers to the phenomenon where a Large Language Model learns to perform a target task at inference time simply by observing a sequence of input-output demonstration exemplars provided directly within its context window.
 
-Formally, given a target query \(x_{\text{test}}\), an ICL prompt contains \(k\) demonstration pairs:
-\[
-P_{\text{ICL}} = (x_1, y_1) \mathbin{\Vert} (x_2, y_2) \mathbin{\Vert} \dots \mathbin{\Vert} (x_k, y_k) \mathbin{\Vert} x_{\text{test}}
-\]
-where \(\mathbin{\Vert}\) denotes text concatenation.
+Formally, given a target query $x_{\text{test}}$, an ICL prompt contains \(k\) demonstration pairs:
+
+$$P_{\text{ICL}} = (x_1, y_1) \mathbin{\Vert} (x_2, y_2) \mathbin{\Vert} \dots \mathbin{\Vert} (x_k, y_k) \mathbin{\Vert} x_{\text{test}}$$
+
+where $\mathbin{\Vert}$ denotes text concatenation.
 
 Crucially, during In-Context Learning:
-* **No gradient updates occur:** The parameter weights remain entirely frozen (\(\Delta \theta = \mathbf{0}\)).
+* **No gradient updates occur:** The parameter weights remain entirely frozen $(\Delta \theta = \mathbf{0})$.
 * **No backpropagation is computed:** The model executes a single forward pass over the concatenated sequence.
 * **Transient adaptation:** The "learning" is transient and restricted strictly to the forward pass activation state over the current context window.
 
@@ -230,20 +230,24 @@ Crucially, during In-Context Learning:
 Because ICL achieves task adaptation without weight updates, ongoing research explores how Transformer attention layers execute this adaptation internally. Two leading theoretical hypotheses explain this mechanism:
 
 #### 3.3.2.1 Hypothesis 1: Implicit Task Embeddings/Prefixes
-This view posits that self-attention layers aggregate information across the demonstration pairs \(\{(x_i, y_i)\}_{i=1}^k\) during early-to-middle Transformer layers, forming a latent continuous task vector \(\overrightarrow{v}_{\text{task}} \in \mathbb{R}^d\):
-\[
-\overrightarrow{v}_{\text{task}} = \text{Pool}\Big(\text{TransformerEncoder}\big((x_1, y_1) \mathbin{\Vert} \dots \mathbin{\Vert} (x_k, y_k)\big)\Big)
-\]
-This implicit task embedding acts functionally like a soft prompt prefix, shifting the representation of \(x_{\text{test}}\) in key-value space to activate specific task-relevant subnetworks within the feed-forward layers (FFNs).
+This view posits that self-attention layers aggregate information across the demonstration pairs $\{(x_i, y_i)\}\_{i=1}^k$ during early-to-middle Transformer layers, forming a latent continuous task vector $\overrightarrow{v}\_{\text{task}} \in \mathbb{R}^d$:
+
+$$\overrightarrow{v}\_{\text{task}} = \text{Pool}\Big(\text{TransformerEncoder}\big((x_1, y_1) \mathbin{\Vert} \dots \mathbin{\Vert} (x_k, y_k)\big)\Big)$$
+
+This implicit task embedding acts functionally like a soft prompt prefix, shifting the representation of $x_{\text{test}}$ in key-value space to activate specific task-relevant subnetworks within the feed-forward layers (FFNs).
 
 #### 3.3.2.2 Hypothesis 2: Forward-Pass Implicit Parameter Updates
 Recent theoretical formulations suggest that Transformer attention blocks perform an implicit form of gradient descent during the forward pass itself. Under this perspective:
-* Key-Value projection matrices (\(\mathbf{W}_K, \mathbf{W}_V\)) act as implicit memory stores.
+* Key-Value projection matrices $(\mathbf{W}_K, \mathbf{W}_V)$ act as implicit memory stores.
 * Self-attention mechanisms calculate inner products between query representations and demonstration tokens, mathematically analogous to computing meta-gradients on key-value associations:
+
+$$
 \begin{alignat*}{1}
 \mathbf{W}_{\text{eff}} &= \mathbf{W}_0 + \sum\limits_{i=1}^{k} \overrightarrow{k}_i \overrightarrow{v}_i^T \\
 \overrightarrow{h}_{\text{out}} &= \mathbf{W}_{\text{eff}} \overrightarrow{q}_{\text{test}}
 \end{alignat*}
+$$
+
 Thus, self-attention maps function as an implicit meta-optimization algorithm running entirely in activation space during forward inference.
 
 ### 3.3.3 Demonstration Selection Strategies
@@ -255,11 +259,11 @@ Demonstrations are selected uniformly at random from the training set.
 * **Cons:** High variance; unrepresentative or out-of-domain examples can confuse the model and lower task performance.
 
 #### 3.3.3.2 Semantic Similarity Retrieval
-Demonstrations are dynamically retrieved based on their semantic proximity to the target query \(x_{\text{test}}\). Given a query vector \(\overrightarrow{x}_{\text{test}} = \text{Embed}(x_{\text{test}})\) and candidate example embeddings \(\overrightarrow{x}_i = \text{Embed}(x_i)\):
+Demonstrations are dynamically retrieved based on their semantic proximity to the target query $x_{\text{test}}$. Given a query vector $\overrightarrow{x}\_{\text{test}} = \text{Embed}(x\_{\text{test}})$ and candidate example embeddings $\overrightarrow{x}_i = \text{Embed}(x_i)$:
 1. **Cosine Similarity:**
-   \[
-   \text{Sim}(\overrightarrow{x}_{\text{test}}, \overrightarrow{x}_i) = \dfrac{\overrightarrow{x}_{\text{test}} \cdot \overrightarrow{x}_i}{\|\overrightarrow{x}_{\text{test}}\| \|\overrightarrow{x}_i\|}
-   \]
+
+   $$\text{Sim}(\overrightarrow{x}\_{\text{test}}, \overrightarrow{x}_i) = \dfrac{\overrightarrow{x}\_{\text{test}} \cdot \overrightarrow{x}_i}{\|\overrightarrow{x}\_{\text{test}}\| \|\overrightarrow{x}_i\|}$$
+
 2. **Top-k Selection:** Select the \(k\) candidates with the highest cosine similarity scores to construct the prompt.
 3. **Levenshtein/Edit Distance:** Used in structured code or text transformation tasks to find syntactically similar examples.
 
@@ -268,23 +272,22 @@ Semantic selection consistently improves ICL accuracy by providing contextual pa
 ### 3.3.4 Practical Constraints of In-Context Learning
 Despite its flexibility, ICL faces key operational constraints:
 
-1. **Context Window Limits:** The maximum sequence length \(L_{\text{max}}\) (e.g., 2,048 tokens in GPT-3 to 32,000+ tokens in modern models) caps the total number of demonstrations \(k\) that can be included.
-2. **Inference Latency and Prefill Cost:** Processing long demonstration prompts increases quadratic attention prefill time \(\mathcal{O}(N^2)\), significantly raising time-to-first-token (TTFT) latency and KV-cache memory consumption.
+1. **Context Window Limits:** The maximum sequence length $L_{\text{max}}$ (e.g., 2,048 tokens in GPT-3 to 32,000+ tokens in modern models) caps the total number of demonstrations $k$ that can be included.
+2. **Inference Latency and Prefill Cost:** Processing long demonstration prompts increases quadratic attention prefill time $\mathcal{O}(N^2)$, significantly raising time-to-first-token (TTFT) latency and KV-cache memory consumption.
 3. **Sample Scarcity:** In niche domains, high-quality, verified input-output pairs may not be readily available to populate the demonstration prefix.
 
 ## 3.4 Chain-of-Thought (CoT) Prompting
 
 ### 3.4.1 Sub-Problem Decomposition and Multi-Step Reasoning
 Standard prompting (Direct Answer) asks the model to map an input prompt directly to a final output answer:
-\[
-\text{Query} \longrightarrow \text{Final Answer}
-\]
+
+$$\text{Query} \longrightarrow \text{Final Answer}$$
+
 For complex logical, mathematical, or symbolic reasoning tasks, direct mapping often fails because Transformer layers must perform multiple intermediate computational steps within a single token generation step.
 
 **Chain-of-Thought (CoT) prompting** (Wei et al., 2022) addresses this bottleneck by instructing the model to explicitly generate step-by-step intermediate reasoning rationales before emitting the final answer:
-\[
-\text{Query} \longrightarrow \text{Step 1 Reasoning} \longrightarrow \text{Step 2 Reasoning} \longrightarrow \dots \longrightarrow \text{Final Answer}
-\]
+
+$$\text{Query} \longrightarrow \text{Step 1 Reasoning} \longrightarrow \text{Step 2 Reasoning} \longrightarrow \dots \longrightarrow \text{Final Answer}$$
 
 By decomposing a complex problem into a sequence of smaller sub-problems:
 1. **Computation per token:** Each newly generated rationale token provides additional forward-pass compute cycles, allowing the network's self-attention layers to process individual intermediate reasoning steps sequentially.
