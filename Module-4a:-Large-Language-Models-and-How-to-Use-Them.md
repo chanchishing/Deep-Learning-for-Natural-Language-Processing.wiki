@@ -163,3 +163,151 @@ The table below summarizes the operational trade-offs across PEFT paradigms:
 | **Soft Prompting** | $< 0.1\%$ | Very Low (Prefix vectors) | Low | Low (Extended key/value keys) | Consumes $P$ tokens |
 | **Selective Masking** | $1\% - 5\%$ | Low (Sparse mask indices) | Low to Moderate | None (if structured) | None |
 | **LoRA** | $< 0.5\%$ | Very Low (Low-rank factors) | Very Low | **Zero** (Via matrix merging) | None |
+
+# 3. Prompting, Prompt Engineering, and In-Context Learning
+
+## 3.1 Fundamentals of Prompting
+
+### 3.1.1 Definition and Historical Foundations
+In the context of Large Language Models (LLMs), a **prompt** is defined as a natural language text sequence, instruction, or task description prepended to an input that conditions the autoregressive model to produce a desired task-specific output. Rather than modifying the underlying neural network parameters $\theta$ through traditional supervised fine-tuning and gradient descent backpropagation, prompting shifts the adaptation process entirely to the input text space.
+
+While popular awareness of prompting exploded with modern billion-scale generative models, the paradigm has foundational roots in earlier natural language processing architectures:
+
+1. **Masked Language Models (MLMs):** Early pre-trained encoder models such as BERT utilized cloze-style prompts (e.g., `"The food was [MASK]."` for sentiment analysis). The model's task was to predict the probability distribution over vocabulary tokens at the `[MASK]` position:
+
+   $$P(w = \text{"delicious"} \mid \text{context}) = \text{Softmax}(\mathbf{W}\_{\text{vocab}} \overrightarrow{h}\_{\text{[MASK]}})$$
+
+2. **Early Generative Pre-trained Transformers (GPT-2):** GPT-2 demonstrated that causal language models trained solely on next-token prediction over broad web text could perform tasks without explicit fine-tuning when the task description was formulated as a natural language prefix (e.g., `"Translate English to French: cheese => fromage"`). The autoregressive objective maximizes the conditional log-likelihood of target tokens $y_t$ given previous tokens and the prompt prefix $P_{\text{prompt}}$:
+
+   $$\mathcal{L}\_{\text{CLM}}(\theta) = -\sum\limits_{t=1}^{T} \log~P_\theta(y_t \mid y_{<t}, P\_{\text{prompt}})$$
+
+Prompting fundamentally reframes downstream task adaptation from **parameter learning** $\theta_{\text{new}} = \theta_{\text{old}} - \eta \nabla_\theta \mathcal{L}$ to **conditional density estimation** under a fixed set of pre-trained parameters $\theta_0$.
+
+## 3.2 Prompt Engineering Design Paradigms
+
+### 3.2.1 Manual Prompt Design vs. Automatic Prompt Optimization
+The effectiveness of a prompt depends heavily on its exact formulation, vocabulary, syntax, and formatting structure. Two primary paradigms govern how prompts are constructed and refined:
+
+#### 3.2.1.1 Manual Prompt Engineering
+Manual design relies on human intuition, domain expertise, and empirical trial-and-error. Practitioners iteratively test candidate natural language instructions, formatting templates, and delimiter structures against a validation dataset.
+* **Advantages:** High human interpretability, zero computational overhead during design, and fast iteration for initial prototype development.
+* **Limitations:** Highly sensitive to minor phrasing variations (e.g., changing `"Classify the sentiment:"` to `"What is the sentiment of this text?"` can cause dramatic accuracy shifts). It is inherently unscalable across diverse tasks and fragile across different model versions.
+
+#### 3.2.1.2 Automatic Prompt Optimization
+Automatic optimization replaces trial-and-error with systematic algorithms that search, edit, or generate optimal natural language instructions:
+1. **Discrete Prompt Search:** Algorithms perform discrete gradient-based search (e.g., AutoPrompt) or LLM-driven evolutionary editing to search the vocabulary space for token sequences that maximize downstream classification or generation accuracy.
+2. **Continuous/Soft Prompt Tuning:** As detailed in PEFT architectures, continuous prompt tuning replaces discrete text tokens with continuous trainable embedding vectors $\mathbf{P}_{\text{soft}} \in \mathbb{R}^{l \times d}$ optimized via gradient descent while keeping the model backbone frozen.
+
+### 3.2.2 Defining "Understanding" in Language Models
+In natural language processing, attributing human-like "understanding" or "comprehension" to LLMs requires careful operational definition to avoid anthropomorphism:
+
+* **Cognitive Definition (Human):** Entails internal mental models, subjective awareness (qualia), intent, semantic grounding in world experiences, and belief systems.
+* **Operational/Functional Definition (LLM):** In the engineering context of LLMs, "understanding" refers strictly to the model's capacity to extract statistical patterns, syntactic dependencies, and semantic relations from context to generate task-compliant outputs that align with human expectations.
+
+When an LLM successfully follows a prompt instruction, it does so by executing attention-driven contextual transformations over word embeddings:
+
+$$\text{Attention}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \text{Softmax}\left(\dfrac{\mathbf{Q} \mathbf{K}^T}{\sqrt{d_k}}\right) \mathbf{V}$$
+
+The prompt dynamically shifts the query vectors $\mathbf{Q}$ and key vectors $\mathbf{K}$, steering attention heads toward relevant factual patterns learned during pre-training.
+
+## 3.3 In-Context Learning (ICL)
+
+### 3.3.1 Concept and Mechanics: Demonstration-Based Learning Without Gradient Updates
+**In-Context Learning (ICL)** refers to the phenomenon where a Large Language Model learns to perform a target task at inference time simply by observing a sequence of input-output demonstration exemplars provided directly within its context window.
+
+Formally, given a target query \(x_{\text{test}}\), an ICL prompt contains \(k\) demonstration pairs:
+\[
+P_{\text{ICL}} = (x_1, y_1) \mathbin{\Vert} (x_2, y_2) \mathbin{\Vert} \dots \mathbin{\Vert} (x_k, y_k) \mathbin{\Vert} x_{\text{test}}
+\]
+where \(\mathbin{\Vert}\) denotes text concatenation.
+
+Crucially, during In-Context Learning:
+* **No gradient updates occur:** The parameter weights remain entirely frozen (\(\Delta \theta = \mathbf{0}\)).
+* **No backpropagation is computed:** The model executes a single forward pass over the concatenated sequence.
+* **Transient adaptation:** The "learning" is transient and restricted strictly to the forward pass activation state over the current context window.
+
+### 3.3.2 Theoretical Hypotheses on ICL Mechanics
+Because ICL achieves task adaptation without weight updates, ongoing research explores how Transformer attention layers execute this adaptation internally. Two leading theoretical hypotheses explain this mechanism:
+
+#### 3.3.2.1 Hypothesis 1: Implicit Task Embeddings/Prefixes
+This view posits that self-attention layers aggregate information across the demonstration pairs \(\{(x_i, y_i)\}_{i=1}^k\) during early-to-middle Transformer layers, forming a latent continuous task vector \(\overrightarrow{v}_{\text{task}} \in \mathbb{R}^d\):
+\[
+\overrightarrow{v}_{\text{task}} = \text{Pool}\Big(\text{TransformerEncoder}\big((x_1, y_1) \mathbin{\Vert} \dots \mathbin{\Vert} (x_k, y_k)\big)\Big)
+\]
+This implicit task embedding acts functionally like a soft prompt prefix, shifting the representation of \(x_{\text{test}}\) in key-value space to activate specific task-relevant subnetworks within the feed-forward layers (FFNs).
+
+#### 3.3.2.2 Hypothesis 2: Forward-Pass Implicit Parameter Updates
+Recent theoretical formulations suggest that Transformer attention blocks perform an implicit form of gradient descent during the forward pass itself. Under this perspective:
+* Key-Value projection matrices (\(\mathbf{W}_K, \mathbf{W}_V\)) act as implicit memory stores.
+* Self-attention mechanisms calculate inner products between query representations and demonstration tokens, mathematically analogous to computing meta-gradients on key-value associations:
+\begin{alignat*}{1}
+\mathbf{W}_{\text{eff}} &= \mathbf{W}_0 + \sum\limits_{i=1}^{k} \overrightarrow{k}_i \overrightarrow{v}_i^T \\
+\overrightarrow{h}_{\text{out}} &= \mathbf{W}_{\text{eff}} \overrightarrow{q}_{\text{test}}
+\end{alignat*}
+Thus, self-attention maps function as an implicit meta-optimization algorithm running entirely in activation space during forward inference.
+
+### 3.3.3 Demonstration Selection Strategies
+The performance of ICL is highly sensitive to the choice, ordering, and relevance of the \(k\) demonstration exemplars.
+
+#### 3.3.3.1 Random Sampling
+Demonstrations are selected uniformly at random from the training set.
+* **Pros:** Simple, unbiased, zero computational overhead.
+* **Cons:** High variance; unrepresentative or out-of-domain examples can confuse the model and lower task performance.
+
+#### 3.3.3.2 Semantic Similarity Retrieval
+Demonstrations are dynamically retrieved based on their semantic proximity to the target query \(x_{\text{test}}\). Given a query vector \(\overrightarrow{x}_{\text{test}} = \text{Embed}(x_{\text{test}})\) and candidate example embeddings \(\overrightarrow{x}_i = \text{Embed}(x_i)\):
+1. **Cosine Similarity:**
+   \[
+   \text{Sim}(\overrightarrow{x}_{\text{test}}, \overrightarrow{x}_i) = \dfrac{\overrightarrow{x}_{\text{test}} \cdot \overrightarrow{x}_i}{\|\overrightarrow{x}_{\text{test}}\| \|\overrightarrow{x}_i\|}
+   \]
+2. **Top-k Selection:** Select the \(k\) candidates with the highest cosine similarity scores to construct the prompt.
+3. **Levenshtein/Edit Distance:** Used in structured code or text transformation tasks to find syntactically similar examples.
+
+Semantic selection consistently improves ICL accuracy by providing contextual patterns that directly mirror the structural requirements of the test input.
+
+### 3.3.4 Practical Constraints of In-Context Learning
+Despite its flexibility, ICL faces key operational constraints:
+
+1. **Context Window Limits:** The maximum sequence length \(L_{\text{max}}\) (e.g., 2,048 tokens in GPT-3 to 32,000+ tokens in modern models) caps the total number of demonstrations \(k\) that can be included.
+2. **Inference Latency and Prefill Cost:** Processing long demonstration prompts increases quadratic attention prefill time \(\mathcal{O}(N^2)\), significantly raising time-to-first-token (TTFT) latency and KV-cache memory consumption.
+3. **Sample Scarcity:** In niche domains, high-quality, verified input-output pairs may not be readily available to populate the demonstration prefix.
+
+## 3.4 Chain-of-Thought (CoT) Prompting
+
+### 3.4.1 Sub-Problem Decomposition and Multi-Step Reasoning
+Standard prompting (Direct Answer) asks the model to map an input prompt directly to a final output answer:
+\[
+\text{Query} \longrightarrow \text{Final Answer}
+\]
+For complex logical, mathematical, or symbolic reasoning tasks, direct mapping often fails because Transformer layers must perform multiple intermediate computational steps within a single token generation step.
+
+**Chain-of-Thought (CoT) prompting** (Wei et al., 2022) addresses this bottleneck by instructing the model to explicitly generate step-by-step intermediate reasoning rationales before emitting the final answer:
+\[
+\text{Query} \longrightarrow \text{Step 1 Reasoning} \longrightarrow \text{Step 2 Reasoning} \longrightarrow \dots \longrightarrow \text{Final Answer}
+\]
+
+By decomposing a complex problem into a sequence of smaller sub-problems:
+1. **Computation per token:** Each newly generated rationale token provides additional forward-pass compute cycles, allowing the network's self-attention layers to process individual intermediate reasoning steps sequentially.
+2. **Working memory:** Generated rationale tokens become part of the autoregressive context, serving as an explicit working memory buffer for subsequent computational steps.
+
+### 3.4.2 Scaling Properties and Emergence in Large Models
+Chain-of-Thought prompting exhibits a distinct **emergent scaling property**:
+
+* **Small Language Models (< 10 Billion Parameters):** CoT prompting yields little to no performance improvement and frequently causes performance degradation. Smaller models tend to produce illogical, repetitive, or hallucinated intermediate rationales ("fluent nonsense").
+* **Large Language Models (> 100 Billion Parameters):** CoT prompting produces dramatic accuracy jumps on arithmetic reasoning (GSM8K), symbolic manipulation, and multi-step logic benchmarks (PaLM, LaMDA, GPT-3.5/4).
+
+```
+Reasoning Accuracy3.1.1
+   ^
+   |                                 / CoT Prompting (LLMs > 100B)
+   |                                /
+   |                               /
+   |                              /
+   |-----------------------------/--- Direct Prompting
+   |                            /
+   |                           /
+   +--------------------------+---------------------> Model Scale (Parameters)
+                            ~10B
+```
+
+CoT demonstrates that scaling parameter capacity not only improves factual memory, but enables qualitative reasoning shifts when paired with appropriate prompt decomposition strategies.
