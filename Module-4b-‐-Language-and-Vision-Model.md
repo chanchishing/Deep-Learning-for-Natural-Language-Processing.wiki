@@ -183,3 +183,86 @@ Parallel to open-source developments, major research labs have fielded highly ca
 * **GPT-4o (OpenAI):** An omni-modal architecture accepting text, audio, and image inputs while producing text, audio, and image outputs. While GPT-4o does not ingest raw video files natively, video streams are processed by sampling static video frames as temporal image sequences.
 * **Gemini 1.5 Pro (Google):** A natively multimodal model featuring an extended context window (up to 2 million tokens), capable of directly ingesting text, audio, static images, and long-form raw video files.
 * **Claude 3.5 (Anthropic):** A proprietary architecture supporting inputs across text, static images, audio, video, and structured data tables, optimized for complex reasoning and coding tasks.
+
+# 3. Multimodality Beyond Vision
+
+## 3.1 Expanding the Modality Horizon
+
+### 3.1.1 Motivation for Non-Visual Modalities in LLMs
+Vision was historically among the first non-text modalities integrated into Large Language Models (LLMs) due to the abundance of image-text data and clear benchmarks such as Visual Question Answering (VQA). However, human intelligence operates across a much broader spectrum of sensory and informational channels. Real-world applications frequently require processing non-visual signals such as spoken dialogue, ambient audio, musical signals, and structured enterprise information.
+
+Integrating diverse modalities enables language models to act as universal interfaces. Beyond vision, contemporary multimodal research incorporates:
+* **Acoustic Signals:** Speech, non-speech environmental sounds, and music.
+* **Structured Information:** Knowledge graphs, relational database tables, and semi-structured documents.
+* **Sensory Cues:** Olfactory and sensorimotor signals.
+
+### 3.1.2 Closed-Source Capabilities vs. Need for Open Architectures
+Leading commercial multimodal models exhibit extensive input and output capabilities across multiple non-visual formats:
+* **GPT-4o:** Accepts audio, text, and static image inputs, generating audio, text, and image outputs. (Note: Video processing is achieved frame-by-frame as image sequences).
+* **Gemini 1.5 Pro:** Supports audio, text, image, and native video inputs, generating text, audio, image, and video outputs.
+* **Claude 3.5:** Accepts text, image, audio, video, and structured data inputs.
+
+Despite their impressive versatility, commercial closed-source systems keep their architectural details, weight distributions, and training data secret. To understand the mechanistic inner workings, parameter efficiency, and training pipelines of multimodal systems, open-source architectures are essential.
+
+## 3.2 Large Audio Language Models (LALMs)
+
+### 3.2.1 Qwen2-Audio: Architecture and Training Pipeline
+
+#### 3.2.1.1 Model Components: Whisper v3 Encoder and Qwen 7B Backbone
+Qwen2-Audio (Chu et al., 2024) is an open-source Large Audio Language Model (LALM) containing $8.2 \times 10^9$ parameters ($8.2\text{B}$). It is designed to ingest paired text and audio sequences and produce textual responses.
+
+The model consists of two primary neural building blocks:
+1. **Audio Encoder:** Initialized from the pre-trained **Whisper large-v3** architecture (Radford et al., 2023), which converts raw audio waveforms into continuous acoustic token representations.
+2. **Language Model Backbone:** Initialized from the pre-trained **Qwen-7B** decoder-only Transformer (Bai et al., 2023), responsible for autoregressive text generation conditioned on the audio tokens.
+
+#### 3.2.1.2 Dual Operational Modes: Audio Analysis vs. Voice Chat
+Qwen2-Audio supports two distinct functional modes, operating seamlessly without requiring explicit mode-switching by the user:
+* **Audio Analysis Mode:** Optimized for offline analysis of diverse audio recordings, including speech transcription, sound event detection, musical analysis, and instruction-following on complex mixed-audio inputs.
+* **Voice Chat Mode:** Tailored for real-time, interactive, conversational voice interactions where low-latency responses and conversational fluidity are prioritized.
+
+#### 3.2.1.3 Three-Stage Training: Pre-training, SFT, and DPO
+To align raw acoustic representations with language model generation, Qwen2-Audio is trained through a three-stage training pipeline:
+1. **Multitask Pre-training:** The audio encoder and language model are jointly trained on diverse, large-scale audio-text datasets across speech recognition, audio captioning, and sound classification tasks.
+2. **Supervised Fine-Tuning (SFT):** The model is fine-tuned on high-quality instruction-following audio-text datasets. High data quality during SFT is critical for ensuring precise instruction adherence.
+3. **Direct Preference Optimization (DPO):** The model undergoes alignment optimization based on human preference data. Given pair-wise model outputs rated as high-quality or low-quality by human annotators, DPO directly optimizes the model policy to maximize preferred response probabilities without requiring a separate reward model.
+
+### 3.2.2 SALMONN: Dual-Encoder Audio Integration
+
+#### 3.2.2.1 Architecture: Speech (Whisper) and Non-Speech (BEATs) Encoders
+While standard audio models rely on a single speech encoder, real-world audio contains both linguistic speech signals and rich non-speech acoustic events (e.g., background noise, alarms, music). SALMONN (Tang et al., 2023) addresses this by incorporating a dual-encoder architecture:
+1. **Speech Encoder:** Initialized with **Whisper** to capture fine-grained phonetic and linguistic content from spoken language.
+2. **Non-Speech Audio Encoder:** Initialized with **BEATs** (Audio Spectrogram Transformer) to capture non-speech acoustic patterns, environmental sounds, and music events.
+
+The output representations from both encoders are linearly projected into the input embedding space of the language model backbone.
+
+#### 3.2.2.2 Parameter-Efficient Adaptation via Frozen LLM and LoRA
+To integrate complex dual audio signals without incurring massive training overhead or destroying pre-trained language capabilities, SALMONN utilizes Parameter-Efficient Fine-Tuning (PEFT):
+* **Frozen LLM Backbone:** The pre-trained Large Language Model backbone (e.g., Vicuna) remains completely frozen during multimodal training.
+* **Low-Rank Adaptation (LoRA):** Task adaptation is achieved by injecting low-rank trainable weight matrices into the attention layers of the frozen LLM.
+
+Given a weight matrix $W_0 \in \mathbb{R}^{d \times k}$, LoRA decomposes the weight update $\Delta W$ into two low-rank matrices $A \in \mathbb{R}^{r \times k}$ and $B \in \mathbb{R}^{d \times r}$, where the rank $r \ll \min(d, k)$:
+$$W = W_0 + \Delta W = W_0 + \dfrac{\alpha}{r} B A$$
+
+This parameter-efficient setup allows SALMONN to process complex auditory environments while preserving LLM reasoning ability.
+
+## 3.3 Structured Data Multimodality
+
+### 3.3.1 StructGPT: Reasoning Over Knowledge Graphs and Databases
+
+#### 3.3.1.1 The Tripartite Framework: Invoke, Linearize, and Generate
+Beyond unstructured sensory signals (vision and audio), language models frequently need to interface with structured data stores, such as Knowledge Graphs (KGs) and relational database tables. Standard LLMs struggle to process raw graph structures due to context length limits and token formatting mismatches.
+
+StructGPT (Zhang et al., 2023) introduces a general-purpose framework that enables LLMs to reason over structured data through an iterative, tripartite interface:
+1. **Invoke:** The LLM calls external domain-specific APIs or graph query functions to extract target subgraphs or table rows from the structured database.
+2. **Linearize:** The retrieved graph triples or tabular structures are converted into standardized, serialized natural language representations that conform to the LLM's text input format.
+3. **Generate:** The LLM reads the linearized context alongside prompt constraints, performs reasoning, and generates either the final answer or the next invocation query.
+
+#### 3.3.1.2 Step-by-Step Execution: Knowledge Graph Question Answering
+To understand how StructGPT operates in practice, consider the Knowledge Graph Question Answering (KGQA) task:
+* **Initial Input Question:** *"Who is the wife of Jeff Probst?"*
+* **Step 1 (Invoke):** The LLM identifies the primary entity (`Jeff Probst`) and executes an invocation query to extract neighbor relations: `extract_neighbor_relations("Jeff Probst")`.
+* **Step 2 (Linearize):** The Knowledge Graph returns raw relation triples, which are linearized into text format: `Jeff Probst -> spouse -> Lisa Ann Russell`, `Jeff Probst -> occupation -> Television Host`, etc.
+* **Step 3 (Select & Re-Invoke):** The LLM evaluates the candidate relations against the question intent, selects `spouse` as the target relation, and invokes the KG to retrieve the connected target node entity.
+* **Step 4 (Final Generation):** The retrieved entity (`Lisa Ann Russell`) is linearized and fed back into the LLM, which generates the natural language output: *"Lisa Ann Russell"*.
+
+Through this iterative invocation and linearization loop, StructGPT allows language models to accurately query massive Knowledge Graphs without requiring the entire graph to fit within the prompt context window.
