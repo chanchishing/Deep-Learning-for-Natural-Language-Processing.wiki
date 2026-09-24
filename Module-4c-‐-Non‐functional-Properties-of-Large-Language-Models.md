@@ -316,24 +316,21 @@ The **Kullback-Leibler (KL) Divergence** loss between the teacher's distribution
 $$D\_{	\text{KL}}(P_{	\text{teacher}} \parallel P\_{	\text{student}}) = \sum\limits_{k=1}^{\mid V \mid} P\_{	\text{teacher}}(y_k \mid x) \log \left( \dfrac{P\_{	\text{teacher}}(y_k \mid x)}{P\_{	\text{student}}(y_k \mid x)} \right)$$
 
 
-To soften probability distributions and reveal dark knowledge, a **Temperature parameter** $T > 1$ is applied to the logit vectors $\overrightarrow{z}_{	ext{teacher}}$ and $\overrightarrow{z}_{	ext{student}}$ before computing Softmax:
+To soften probability distributions and reveal dark knowledge, a **Temperature parameter** $T > 1$ is applied to the logit vectors $\overrightarrow{z}\_{	\text{teacher}}$ and $\overrightarrow{z}\_{	\text{student}}$ before computing Softmax:
 
-$$P(y_k \mid x) = \dfrac{\exp\left(\dfrac{z_k}{T}
-ight)}{\sum\limits_{j=1}^{\mid V \mid} \exp\left(\dfrac{z_j}{T}
-ight)}$$
+$$P(y_k \mid x) = \dfrac{\exp\left(\dfrac{z_k}{T} \right)}{\sum\limits_{j=1}^{\mid V \mid} \exp\left(\dfrac{z_j}{T}\right)}$$
 
 #### 2. Hidden-State Similarity Loss:
-To guide the student's intermediate representation learning, feature-matching losses align the student's hidden states $\overrightarrow{h}_{	ext{student}}^{(l)}$ at layer $l$ with the teacher's corresponding hidden states $\overrightarrow{h}_{	ext{teacher}}^{(m)}$ at layer $m$:
+To guide the student's intermediate representation learning, feature-matching losses align the student's hidden states $\overrightarrow{h}\_{	\text{student}}^{(l)}$ at layer $l$ with the teacher's corresponding hidden states $\overrightarrow{h}\_{	\text{teacher}}^{(m)}$ at layer $m$:
 
-$$\mathcal{L}_{	ext{hidden}} = \left\| \overrightarrow{h}_{	ext{teacher}}^{(m)} - W_{	ext{proj}} \overrightarrow{h}_{	ext{student}}^{(l)} 
-ight\|_2^2$$
+$$\mathcal{L}_{	\text{hidden}} = \left\| \overrightarrow{h}_{	\text{teacher}}^{(m)} - W_{	\text{proj}} \overrightarrow{h}_{	\text{student}}^{(l)} \right\|_2^2$$
 
-where $W_{	ext{proj}}$ is a trainable linear projection matrix used to map the student's smaller hidden dimension to match the teacher's larger dimension.
+where $W\_{	\text{proj}}$ is a trainable linear projection matrix used to map the student's smaller hidden dimension to match the teacher's larger dimension.
 
 ### 3.4.3 Reinforcement Learning with Teacher Reward Models
 When direct distribution matching is unfeasible (e.g., open-ended generation tasks), knowledge transfer can be framed as a Reinforcement Learning (RL) objective:
 1. **Teacher Reward Model**: The teacher model is used to evaluate student-generated text outputs and assign scalar quality scores, effectively serving as a automated reward function.
-2. **Policy Optimization**: The student model acts as a policy $\pi_{	heta}$ optimized via RL algorithms (e.g., Proximal Policy Optimization - PPO) to maximize the scalar reward signal provided by the teacher's reward model.
+2. **Policy Optimization**: The student model acts as a policy $\pi_{	\theta}$ optimized via RL algorithms (e.g., Proximal Policy Optimization - PPO) to maximize the scalar reward signal provided by the teacher's reward model.
 
 ### 3.4.4 Rank Similarity Distillation
 In complex generation tasks where exact probability matching is too restrictive, **Rank Similarity Distillation** aligns the relative preference orderings of candidate generations between teacher and student.
