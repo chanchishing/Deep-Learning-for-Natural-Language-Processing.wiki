@@ -323,7 +323,7 @@ $$P(y_k \mid x) = \dfrac{\exp\left(\dfrac{z_k}{T} \right)}{\sum\limits_{j=1}^{\m
 #### 2. Hidden-State Similarity Loss:
 To guide the student's intermediate representation learning, feature-matching losses align the student's hidden states $\overrightarrow{h}\_{	\text{student}}^{(l)}$ at layer $l$ with the teacher's corresponding hidden states $\overrightarrow{h}\_{	\text{teacher}}^{(m)}$ at layer $m$:
 
-$$\mathcal{L}_{	\text{hidden}} = \left\| \overrightarrow{h}_{	\text{teacher}}^{(m)} - W_{	\text{proj}} \overrightarrow{h}_{	\text{student}}^{(l)} \right\|_2^2$$
+$$\mathcal{L}_{	\text{hidden}} = \left\Vert \overrightarrow{h}_{	\text{teacher}}^{(m)} - W_{	\text{proj}} \overrightarrow{h}_{	\text{student}}^{(l)} \right\Vert_2^2$$
 
 where $W\_{	\text{proj}}$ is a trainable linear projection matrix used to map the student's smaller hidden dimension to match the teacher's larger dimension.
 
