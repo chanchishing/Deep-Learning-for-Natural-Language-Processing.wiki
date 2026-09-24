@@ -304,28 +304,59 @@ The simplest form of distillation uses the teacher model as an automated data an
 
      $$\mathcal{L}\_{	\text{SFT}} = - \sum\limits_{t} \log~P\_{	\text{student}}(y_t \mid y_{<t}, x)$$
 
+
 ### 3.4.2 Divergence Losses and Hidden-State Similarity Losses
 
-When full output probability distributions or internal activations of the teacher model are accessible, distillation directly matches the teacher's soft probability outputs or intermediate representations.
+When full output probability distributions or internal activations of the teacher model are accessible, distillation directly matches the teacher's soft probability outputs or intermediate representations. These two loss functions—Output Probability Divergence Loss (KL-Divergence) and Hidden-State Similarity Loss—are modular distillation techniques that can be used independently or combined into a single joint loss function depending on model architecture and training objectives.
 
-#### 1. Output Probability Divergence Loss (Kullback-Leibler Divergence):
-Instead of training the student solely on hard one-hot target labels, the student is trained to match the soft probability distribution predicted by the teacher over the vocabulary space $V$. The soft distribution conveys "dark knowledge"—rich information regarding relative similarities between non-target tokens.
+#### 1. Output Probability Divergence Loss (Kullback-Leibler Divergence)
+Unlike Supervised Fine-Tuning (SFT) which trains a model on "hard" target labels (where only the single correct word has a probability of $1.0$ and all other words in vocabulary $V$ are $0.0$), **KL-Divergence Loss** matches the student's output probability distribution to the full "soft" probability distribution predicted by the teacher over the entire vocabulary space $V$.
 
 The **Kullback-Leibler (KL) Divergence** loss between the teacher's distribution $P\_{	\text{teacher}}$ and the student's distribution $P\_{	\text{student}}$ for a given prompt $x$ is defined as:
 
 $$D\_{	\text{KL}}(P_{	\text{teacher}} \parallel P\_{	\text{student}}) = \sum\limits_{k=1}^{\mid V \mid} P\_{	\text{teacher}}(y_k \mid x) \log \left( \dfrac{P\_{	\text{teacher}}(y_k \mid x)}{P\_{	\text{student}}(y_k \mid x)} \right)$$
 
 
-To soften probability distributions and reveal dark knowledge, a **Temperature parameter** $T > 1$ is applied to the logit vectors $\overrightarrow{z}\_{	\text{teacher}}$ and $\overrightarrow{z}\_{	\text{student}}$ before computing Softmax:
+##### The "Dark Knowledge" Intuition:
+Consider a prompt such as:
+> *"The capital of France is ..."*
+
+* **Standard SFT**: Assigns a hard probability of $1.0$ to the target token *"Paris"* and $0.0$ to every other word in the vocabulary $V$. It tells the model what answer to pick, but fails to distinguish between plausible and nonsensical alternatives.
+* **KL-Divergence Distillation**: The teacher model outputs a soft probability distribution across all tokens in vocabulary $V$:
+  * $P(\text{"Paris"}) = 0.85$ (Top target choice)
+  * $P(\text{"Lyon"}) = 0.08$ (Second choice — French city context)
+  * $P(\text{"London"}) = 0.04$ (Third choice — European capital)
+  * $P(\text{"banana"}) = 0.00001$ (Irrelevant word)
+
+This complete probability distribution conveys what Geoff Hinton termed **"Dark Knowledge"**—rich contextual relationships revealing how words relate to one another in the teacher's decision space.
+
+##### Role of Temperature Scaling ($T > 1$):
+In standard language modeling, the Softmax function creates sharp probability peaks, making non-target probabilities (like $0.08$ vs. $0.00001$) almost indistinguishable from zero. To bring out the dark knowledge, a **Temperature parameter** $T > 1$ is applied to soften or flatten the logit scores before Softmax. Elevating temperature reveals the relative ordering among non-target tokens, enabling KL-Divergence to penalize the student whenever its full vocabulary prediction distribution deviates from the teacher's soft distribution.
 
 $$P(y_k \mid x) = \dfrac{\exp\left(\dfrac{z_k}{T} \right)}{\sum\limits_{j=1}^{\mid V \mid} \exp\left(\dfrac{z_j}{T}\right)}$$
 
-#### 2. Hidden-State Similarity Loss:
-To guide the student's intermediate representation learning, feature-matching losses align the student's hidden states $\overrightarrow{h}\_{	\text{student}}^{(l)}$ at layer $l$ with the teacher's corresponding hidden states $\overrightarrow{h}\_{	\text{teacher}}^{(m)}$ at layer $m$:
+#### 2. Hidden-State Similarity Loss
+While output probability divergence trains the student solely at the final output layer, **Hidden-State Similarity Loss** aligns intermediate representations inside the network.
 
 $$\mathcal{L}_{	\text{hidden}} = \left\Vert \overrightarrow{h}_{	\text{teacher}}^{(m)} - W_{	\text{proj}} \overrightarrow{h}_{	\text{student}}^{(l)} \right\Vert_2^2$$
 
 where $W\_{	\text{proj}}$ is a trainable linear projection matrix used to map the student's smaller hidden dimension to match the teacher's larger dimension.
+
+
+##### Intuitive Layer Mapping and Architectural Design:
+Deep neural networks process information through sequential intermediate layers:
+* A teacher model contains $M$ total layers (e.g., $M = 32$).
+* A smaller student model contains $L$ total layers (e.g., $L = 16$).
+
+Because the student contains fewer total layers ($L < M$), it cannot match every teacher layer one-to-one. Instead, the specific mapping between student layer $l$ (where $l \in \{1, \dots, L\}$) and corresponding teacher layer $m$ (where $m \in \{1, \dots, M\}$) is defined as a hyperparameter design choice during the initial architectural design of the student model. 
+
+By forcing the student's hidden feature vector at layer $l$ to match the teacher's hidden feature vector at paired layer $m$, feature-matching loss guides the student to construct internal representations that mimic the step-by-step feature extraction of the teacher.
+
+#### 3. Modular Integration (Independent vs. Combined Usage)
+Divergence Losses and Hidden-State Similarity Losses function as flexible, modular components:
+* **Standalone Output Divergence**: Used when only final prediction logits are needed or accessible.
+* **Standalone Hidden-State Matching**: Used when aligning intermediate representation spaces without output logit matching.
+* **Joint Hybrid Loss**: Combining both losses allows the student model to simultaneously learn *how the teacher processes features internally* at layer $l \leftrightarrow m$ and *how the teacher predicts soft probability distributions* over vocabulary $V$.
 
 ### 3.4.3 Reinforcement Learning with Teacher Reward Models
 When direct distribution matching is unfeasible (e.g., open-ended generation tasks), knowledge transfer can be framed as a Reinforcement Learning (RL) objective:
