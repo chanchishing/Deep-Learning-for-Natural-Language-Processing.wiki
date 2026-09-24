@@ -367,3 +367,70 @@ When direct distribution matching is unfeasible (e.g., open-ended generation tas
 In complex generation tasks where exact probability matching is too restrictive, **Rank Similarity Distillation** aligns the relative preference orderings of candidate generations between teacher and student.
 * **Mechanism**: For a given prompt $x$, multiple candidate completions $\{y_1, y_2, \dots, y_K\}$ are sampled and ranked by the teacher model based on log-likelihoods or preference scores.
 * **Objective**: The student model is trained using pairwise or listwise ranking losses to preserve the exact same ranking order among candidate outputs as established by the teacher, ensuring that preferred response trajectories are prioritized.
+
+# 4. Privacy Considerations in LLMs
+
+## 4.1 Privacy Risks in LLM Applications
+
+### 4.1.1 User Disclosures in Conversational Interfaces and Social Boundaries
+Privacy has become a paramount non-functional requirement in Natural Language Processing (NLP), especially with the widespread public adoption of conversational Large Language Models (LLMs). As users interact with chatbots, they frequently disclose sensitive, personal, or private information under the assumption of a private interaction environment.
+
+The nature of user disclosures introduces unique privacy concerns across different social boundaries:
+* **Spoiling Personal Intention / Surprises**: A user querying a chatbot with *"Please show me a couple of well-liked Pandora bracelets"* does so to buy a birthday gift for their partner. If the chatbot leaks or forwards this conversational history to third parties or integrated user accounts, it spoils the intended surprise.
+* **Confiding Secrets to Non-Human Agents**: Users often confide private personal thoughts to AI agents because they perceive the machine as non-human and non-judgmental. For example, a teenager stating *"I really like Jacob"* shares this secret under the expectation that no human will ever access or read the transcript.
+
+### 4.1.2 Domain-Specific Privacy Requirements (Healthcare Symptoms, Educational Records)
+When LLMs are integrated into domain-specific professional workflows, regulatory and ethical privacy obligations become even more stringent:
+* **Medical Domain**: In clinical QA or patient-facing diagnostic assistants, users share confidential health information (e.g., *"I have the following symptoms..."* followed by a clinical history). Unauthorized disclosure or logging of these symptoms violates medical confidentiality laws and patient trust.
+* **Educational Domain**: In academic environments, LLM assistants process student records, examination scores, and academic performance metrics. Access must be strictly restricted to authorized personnel to prevent unauthorized exposure of educational records.
+
+### 4.1.3 Regulatory Frameworks (GDPR) and Personally Identifiable Information (PII) in Pre-training Data
+Beyond user prompt disclosures, privacy risks originate at the pre-training stage of LLM development:
+* **Regulatory Compliance**: Legal frameworks such as the European Union's General Data Protection Regulation (GDPR) mandate strict protections for individual data rights, including the "right to be forgotten."
+* **Personally Identifiable Information (PII) in Web Datasets**: Pre-training corpora are constructed by crawling web-scale data (billions of tokens). These datasets frequently contain unvetted PII, including real personal names, physical home addresses, phone numbers, and private email addresses.
+* **Auditing Bottlenecks**: Due to the massive scale of pre-training corpora, manually auditing, identifying, or scrubbing all instance occurrences of PII is practically impossible prior to model training.
+
+## 4.2 Privacy Attack Vectors
+
+### 4.2.1 Membership Inference Attacks (Shadow Models, Candidate Verification)
+A **Membership Inference Attack** aims to determine whether a specific, candidate data point $x_{\text{cand}}$ was present in the target LLM's pre-training or fine-tuning dataset.
+
+* **Adversarial Scenario & Prior Knowledge**: Unlike raw extraction, membership inference assumes the attacker already possesses candidate text instances $x_{\text{cand}}$ and seeks to verify whether the target system trained on them.
+* **Privacy Consequences**: Determining membership can expose sensitive status. For example, if a patient's clinical record is confirmed to be part of a training set for a specialized oncology model, it strongly implies that the record owner has been diagnosed with cancer.
+* **Attack Methodology**: Adversaries often train **Shadow Models**—surrogate networks trained on datasets with known membership distributions—to learn the target model's loss or confidence behavior on member versus non-member samples.
+
+### 4.2.2 Training Data Extraction Attacks (Prefix Querying, Carlini et al. 2021 Address Extraction)
+A **Training Data Extraction Attack** aims to reconstruct and output verbatim training sequences directly from the model parameters through targeted prompting, without requiring prior knowledge of specific candidate records.
+
+* **Mechanism (Prefix Querying)**: Attackers query the LLM using carefully engineered start sequences (prefixes). Because autoregressive language models maximize the conditional token probability $P(y_t \mid y_{1:t-1})$, unique or under-deduplicated training sequences produce abnormally high predictive probability paths, causing the model to emit verbatim training text.
+* **Empirical Evidence (Carlini et al., 2021)**: Carlini et al. (2021) demonstrated that by querying GPT-2 with automated prefix searching, they successfully extracted sensitive, real-world Personally Identifiable Information—including actual physical home addresses—that appeared in only a single document within the pre-training corpus.
+* **Alignment Sensitivity**: The vulnerability to extraction attacks varies across training objectives; models aligned via Reinforcement Learning from Human Feedback (RLHF) exhibit different extraction behaviors compared to pure next-token prediction base models.
+
+## 4.3 Safeguards and Privacy-Preserving Strategies
+
+### 4.3.1 Data Anonymization and Entity Tagging via BIO Schemes
+The most effective defense against information leakage is pre-training data scrubbing: **data that never enters the model cannot come out**.
+
+* **Entity Identification**: Datasets are processed through Named Entity Recognition (NER) taggers to detect sensitive entities (e.g., personal names, hospital names, location markers).
+* **BIO Tagging Scheme**: Token sequences are annotated using the standard BIO (Beginning, Inside, Outside) representation format:
+  * `B-PER` / `I-PER`: Beginning / Inside of a Person Name entity.
+  * `B-LOC` / `I-LOC`: Beginning / Inside of a Location / Hospital entity.
+  * `O`: Tokens outside named entities.
+* **Redaction**: Detected entity spans are replaced with generic placeholder tokens (e.g., `[NAME_REDACTED]`, `[HOSPITAL_LOCATION]`).
+
+### 4.3.2 Maintaining Temporal and Structural Consistency During Anonymization
+Naive or unconstrained entity substitution (e.g., randomly replacing dates or numbers with arbitrary values) destroys data utility and introduces severe structural errors:
+* **Temporal Sequence Preservation**: In medical longitudinal records, relative time intervals between medical events must remain logically coherent. 
+* **Consistency Constraints**: For instance, an anonymization pipeline must preserve the temporal constraint that a patient's first medical treatment date $t_{\text{treatment}}$ cannot precede their birth date $t_{\text{birth}}$:
+  $$t_{\text{treatment}} > t_{\text{birth}}$$
+* **Contextual Coherence**: Anonymization must maintain entity co-reference consistency across multi-page documents so that pronoun resolutions and relational triples remain structurally valid.
+
+### 4.3.3 Utility vs. Privacy Trade-offs and Local Hosting / Transport Encryption
+Complete data sanitization creates a fundamental trade-off between user privacy and system utility:
+
+* **The Privacy-Utility Dilemma**:
+  * Removing all personal context maximizes privacy but degrades personalized utility (e.g., a movie recommendation system requires user history; a clinical diagnostic assistant requires precise patient history).
+  * System designers must strike a domain-specific balance between necessary contextual personalization and privacy guarantees.
+* **Infrastructure Safeguards**:
+  * **Local Hosting**: Sensitive applications (e.g., hospital networks, legal firms) should host LLMs locally on private, air-gapped infrastructure.
+  * **Transport Encryption**: When using remote cloud API endpoints, robust Transport Layer Security (TLS/HTTPS encryption) is strictly mandatory to safeguard data in transit against eavesdropping and man-in-the-middle interception.
