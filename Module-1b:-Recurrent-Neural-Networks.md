@@ -494,7 +494,7 @@ The primary structural difference between an LSTM and a GRU is that **the GRU ha
 - To control information flow without a cell state, the GRU compresses the gating logic, employing **only two gates** instead of the LSTM's three.
 
 #### 4.4.2. Gate Mechanics & Mathematical Equations
-At each time step $t$, given the input embedding $\overrightarrow{x}_t \in \mathbb{R}^{d}$ and the previous hidden state $\overrightarrow{h}_{t-1} \in \mathbb{R}^{d_h}$, the GRU performs the following operations:
+At each time step $t$, given the input embedding $\overrightarrow{x}\_t \in \mathbb{R}^{d}$ and the previous hidden state $\overrightarrow{h}_{t-1} \in \mathbb{R}^{d_h}$, the GRU performs the following operations:
 
 ```mermaid
 graph TD
